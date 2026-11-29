@@ -250,6 +250,19 @@
   .fab-bar.dos .fab{flex:1;max-width:240px}
   body.sheet-open .fab-bar{opacity:0;transform:translateY(20px);pointer-events:none}
   body.sheet-open .fab-bar .fab{pointer-events:none}
+  .kv .kvb{background:var(--card);border-radius:12px;padding:12px;text-align:left;width:100%}
+  .kvb small{color:var(--muted);font-size:13px;display:block} .kvb b{font-size:19px;font-variant-numeric:tabular-nums;display:block}
+  .kvb:active{opacity:.6}
+  button.val{text-align:right} button.val small.link{color:var(--blue)}
+  /* Editor del presupuesto del mes */
+  .pres{padding:12px 16px} .pres + .pres{border-top:.5px solid var(--sep)}
+  .pres-top{display:flex;align-items:center;gap:12px}
+  .pres-top .ic{width:30px;height:30px;border-radius:7px;display:grid;place-items:center;flex:none}
+  .pres-top .tx{flex:1;min-width:0} .pres-top b{font-weight:400;display:block} .pres-top small{display:block;color:var(--muted);font-size:13px}
+  .pres-in{display:flex;gap:8px;margin:8px 0 0 42px}
+  .pres-in input,.pres-in select{font:inherit;font-size:17px;border:0;border-radius:10px;background:var(--fill);color:var(--ink);padding:9px 12px;min-width:0}
+  .pres-in input{flex:1;font-weight:600;font-variant-numeric:tabular-nums}
+  .pres-in select{flex:none}
 </style>
 </head>
 <body>
@@ -600,7 +613,7 @@ function vistaHoy(){
   <h2>Este mes</h2>
   <div class="kv" style="margin-top:0">
     <div><small>Ganado</small><b class="ok">${$(M.I)}</b><div class="pbar"><i style="width:${pct(M.I,M.T)}%"></i></div></div>
-    <div><small>Necesitas en el mes</small><b>${$(M.T)}</b><small>${$(Math.max(0,M.T-M.I))} faltan</small></div>
+    <button class="kvb" data-a="presupuesto"><small>Necesitas en el mes</small><b>${$(M.T)}</b><small>${$(Math.max(0,M.T-M.I))} faltan · <span class="link">Editar</span></small></button>
   </div>
   ${ritmo}
 
@@ -639,6 +652,7 @@ function vistaPresupuesto(){
       <div><small>Te debería quedar</small><b>${$(M.efectivo)}</b></div>
     </div>
   </section>
+  <button class="btn ghost" data-a="presupuesto" style="margin-top:12px">Editar presupuesto del mes</button>
   <p class="foot">“Te debería quedar” es lo ganado menos lo gastado: compáralo con lo que tienes en el bolsillo y en Nequi.</p>
 
   ${!S.config.sobresRevisados ? `<div class="alert"><b>Ajusta tus sobres</b>Los valores de gasolina, moto y ahorro son un ejemplo. Toca cada uno y pon lo que de verdad gastas. Casa y comida está en $0.</div>` : ''}
@@ -697,7 +711,7 @@ function vistaDeudas(){
       return `<div class="cell">
         <button class="check ${on?'on':''}" data-toggle="${d.id}" aria-pressed="${on}" aria-label="Marcar ${esc(d.nombre)} como pagada">${on?'✓':''}</button>
         <button class="tx" style="text-align:left" data-ver="${d.id}"><b>${esc(d.nombre)}</b><small>${d.dia ? 'Día '+d.dia : 'Sin día de pago'} · <span class="chip ${e.c}">${e.t}</span></small></button>
-        <span class="val"><b>${d.cuota ? $(d.cuota) : '—'}</b></span></div>`}).join('')}</div>`
+        <button class="val" data-editar="${d.id}" aria-label="Editar la cuota de ${esc(d.nombre)}"><b>${d.cuota ? $(d.cuota) : '—'}</b><small class="link">Editar</small></button></div>`}).join('')}</div>`
     : `<div class="empty">No tienes cuotas este mes.</div>`}
     <p class="foot">Al marcar se registra un pago por el valor de la cuota con fecha de hoy y se descuenta del sobre “Cuotas de deudas”.</p>`;
   } else if (SEG === 'plan'){
@@ -813,7 +827,13 @@ function preguntar(titulo, msg, accion = 'Eliminar'){
     alerta.oncancel = () => ok(false);
   });
 }
-const moneyInput = el => { el.oninput = () => { const v=num(el.value); el.value = v?$(v):'' } };
+const moneyInput = el => { el.oninput = () => { const v=num(el.value); el.value = v?$(v):''; alFinal(el); } };
+/* En Android, al tocar un campo con "$ 150.000" el cursor quedaba al inicio: borrar no hacía nada y lo escrito
+   se metía en medio del número. En los campos con formato (plata y km) el cursor siempre va al final. */
+const conFormato = el => el?.matches?.('input[inputmode="numeric"]:not([type="number"])');
+const alFinal = el => requestAnimationFrame(() => { const n = el.value.length; try { el.setSelectionRange(n, n); } catch {} });
+['focusin', 'click', 'select'].forEach(ev => document.addEventListener(ev, e => { if (conFormato(e.target)) alFinal(e.target); }, true));
+document.addEventListener('keydown', e => { if (conFormato(e.target) && /^(Arrow|Home|End)/.test(e.key)) alFinal(e.target); }, true);
 
 function hojaGanancia(){
   abrir(`<form id="fIng">
@@ -881,11 +901,11 @@ function hojaSobre(id){
     <h2>Sobre</h2>
     <div class="group">
       <div class="field"><label for="sn">Nombre</label><input id="sn" name="nombre" required value="${esc(s.nombre)}" ${auto?'readonly':''} placeholder="Ej. Arriendo"></div>
-      ${auto ? `<div class="field"><label>Meta</label><input readonly value="${$(m.meta)}"></div>` : `
+      ${auto ? `<div class="field"><label>Total del mes</label><input readonly value="${$(m.meta)}"></div>` : `
       <div class="field"><label for="sm">Calcular por</label><select id="sm" name="modo">${[['dia','Día de trabajo'],['semana','Semana'],['quincena','Quincena'],['mes','Mes']].map(([k,l])=>`<option value="${k}" ${s.modo===k?'selected':''}>${l}</option>`).join('')}</select></div>
       <div class="field"><label for="sv">Valor</label><input id="sv" name="monto" inputmode="numeric" value="${s.monto?$(s.monto):''}" placeholder="$ 0"></div>`}
     </div>
-    ${auto ? `<p class="foot">${s.id==='fijos' ? 'Se calcula solo con tus gastos fijos (más abajo en Presupuesto).' : 'Se calcula solo con las cuotas de la pestaña Deudas.'}</p>` : `<p class="foot">Escribe lo que gastas en ese periodo; Finn lo pasa a mes. Este mes trabajas ${diasLaborables(iniMes(), finMes())} días y tiene ${(finMes().getDate()/7).toFixed(1).replace('.',',')} semanas.</p>
+    ${auto ? listaEditableAuto(s.id) : `<p class="foot">Escribe lo que gastas en ese periodo; Finn lo pasa a mes. Este mes trabajas ${diasLaborables(iniMes(), finMes())} días y tiene ${(finMes().getDate()/7).toFixed(1).replace('.',',')} semanas.</p>
     <h2>Ícono y color</h2>
     <div class="group"><div class="colors">${Object.keys(ICONOS).map(k=>`<button type="button" data-ico="${k}" aria-pressed="${k===s.icono}" aria-label="${k}" class="ic" style="background:${s.color};display:grid;place-items:center;border-radius:8px">${svg(k)}</button>`).join('')}</div>
       <div class="colors" style="border-top:.5px solid var(--sep)">${COLORES.map(c=>`<button type="button" style="background:${c}" data-color="${c}" aria-pressed="${c===s.color}" aria-label="Color"></button>`).join('')}</div></div>
@@ -898,9 +918,11 @@ function hojaSobre(id){
   sheet.querySelectorAll('[data-ico]').forEach(b => b.onclick = () => { icon=b.dataset.ico; sheet.querySelectorAll('[data-ico]').forEach(x=>x.setAttribute('aria-pressed',x===b)); });
   sheet.querySelectorAll('[data-color]').forEach(b => b.onclick = () => { color=b.dataset.color; sheet.querySelectorAll('[data-color]').forEach(x=>x.setAttribute('aria-pressed',x===b)); sheet.querySelectorAll('[data-ico]').forEach(x=>x.style.background=color); });
   const sv = document.getElementById('sv'); if (sv) moneyInput(sv);
+  sheet.querySelectorAll('[data-cuota],[data-fv]').forEach(moneyInput);
   document.getElementById('fSob').onsubmit = e => {
     e.preventDefault();
-    if (!auto){
+    if (auto) guardarListaAuto(s.id);
+    else {
       const f = new FormData(e.target);
       Object.assign(s, {nombre:f.get('nombre').trim(), modo:f.get('modo'), monto:num(f.get('monto')), elegido:true, icono:icon, color, notas:f.get('notas').trim()});
       if (nuevo) S.sobres.push(s);
@@ -925,6 +947,7 @@ function hojaDeuda(d){
     ${f.length ? `<div class="alert"><b>Completa esta deuda</b>Falta: ${f.join(', ')}. <a href="#" class="link" data-editar="${d.id}">Completar ahora</a></div>` : ''}
     ${d.notas ? `<p class="foot" style="margin-top:12px">📝 ${esc(d.notas)}</p>` : ''}
     <button class="btn" data-pagar="${d.id}">Registrar pago o abono</button>
+    <button class="btn ghost" data-editar="${d.id}">Editar cuota, día de pago o saldo</button>
     ${simHtml(d)}
     <h2>Historial de pagos</h2>
     ${pg.length ? `<div class="group plain">${pg.map(p=>`<div class="cell"><span class="tx"><b>${fechaCorta(new Date(p.fecha+'T00:00'))} ${p.fecha.slice(0,4)}</b>${p.abono||p.nota?`<small>${[p.abono?'Abono extra':'', esc(p.nota)].filter(Boolean).join(' · ')}</small>`:''}</span>
@@ -1784,12 +1807,63 @@ function hojaActualizacion(){
 }
 plugin('App')?.addListener('resume', () => buscarActualizacion('auto'));
 
+/* ---------- Editar montos: sobres automáticos y presupuesto del mes ---------- */
+function listaEditableAuto(id){
+  const filas = id === 'fijos'
+    ? S.fijos.map(f => `<div class="field"><label for="fv-${f.id}">${esc(f.nombre)}</label><input id="fv-${f.id}" data-fv="${f.id}" inputmode="numeric" value="${f.monto ? $(f.monto) : ''}" placeholder="$ 0"></div>`)
+    : S.deudas.filter(d => !terminada(d)).map(d => `<div class="field"><label for="cu-${d.id}">${esc(d.nombre)}</label><input id="cu-${d.id}" data-cuota="${d.id}" inputmode="numeric" value="${d.cuota ? $(d.cuota) : ''}" placeholder="$ 0"></div>`);
+  return `<p class="foot">Es la suma de ${id === 'fijos' ? 'tus gastos fijos' : 'las cuotas de tus deudas'}. Cambia cualquier valor aquí:</p>
+    <h2>${id === 'fijos' ? 'Valor de cada gasto fijo' : 'Cuota de cada deuda'}</h2>
+    ${filas.length ? `<div class="group">${filas.join('')}</div>` : `<div class="empty" style="padding:14px">Todavía no tienes ${id === 'fijos' ? 'gastos fijos' : 'deudas'}.</div>`}
+    <button type="button" class="btn ghost" data-a="${id === 'fijos' ? 'fijo' : 'nueva-deuda'}" data-id="">${id === 'fijos' ? 'Agregar gasto fijo' : 'Agregar deuda'}</button>`;
+}
+function guardarListaAuto(id){
+  if (id === 'fijos') sheet.querySelectorAll('[data-fv]').forEach(i => { const f = S.fijos.find(x => x.id === i.dataset.fv); if (f) f.monto = num(i.value); });
+  else sheet.querySelectorAll('[data-cuota]').forEach(i => { const d = S.deudas.find(x => x.id === i.dataset.cuota); if (d) d.cuota = num(i.value); });
+}
+function hojaPresupuestoMes(){
+  const editables = S.sobres.filter(x => x.modo !== 'auto'), autos = S.sobres.filter(x => x.modo === 'auto');
+  const nombrePer = k => ({dia:'Por día', semana:'Por semana', quincena:'Por quincena', mes:'Por mes'})[k];
+  abrir(`<form id="fPres">
+  <div class="sh-head"><button type="button" data-close>Cancelar</button><h3 id="sheetTitle">Presupuesto del mes</h3><button class="save" type="submit">Guardar</button></div>
+  <div class="sh-body">
+    <div class="kv"><div><small>Necesitas al mes</small><b id="pTot"></b></div><div><small>Días de trabajo</small><b>${diasLaborables(iniMes(), finMes())}</b></div></div>
+    <h2>Lo que tú decides</h2>
+    <div class="group">${editables.map(x => `<div class="pres">
+      <div class="pres-top">${icoSobre(x)}<span class="tx"><b>${esc(x.nombre)}</b><small data-eq="${x.id}"></small></span></div>
+      <div class="pres-in"><input data-m="${x.id}" inputmode="numeric" value="${x.monto ? $(x.monto) : ''}" placeholder="$ 0" aria-label="Valor de ${esc(x.nombre)}">
+        <select data-per="${x.id}" aria-label="Cada cuánto">${PERIODOS.map(([k]) => `<option value="${k}" ${x.modo===k?'selected':''}>${nombrePer(k)}</option>`).join('')}</select></div>
+    </div>`).join('')}</div>
+    <h2>Se suman solos</h2>
+    <div class="group">${autos.map(x => `<button type="button" class="cell" data-sobre="${x.id}">${icoSobre(x)}<span class="tx"><b>${esc(x.nombre)}</b><small>${x.id === 'fijos' ? 'Toca para editar cada gasto fijo' : 'Toca para editar cada cuota'}</small></span><span class="val"><b>${$(metaSobre(x))}</b></span><span class="chev"></span></button>`).join('')}</div>
+    <button type="button" class="btn ghost" data-act="nuevosobre">Agregar otro sobre</button>
+  </div></form>`);
+  const calc = () => {
+    let tot = autos.reduce((a, x) => a + metaSobre(x), 0);
+    editables.forEach(x => {
+      const v = num(sheet.querySelector(`[data-m="${x.id}"]`).value), per = sheet.querySelector(`[data-per="${x.id}"]`).value, mesV = Math.round(v * factorPeriodo(per));
+      tot += mesV; sheet.querySelector(`[data-eq="${x.id}"]`).textContent = v ? (per === 'mes' ? 'Al mes' : `≈ ${$(mesV)} al mes`) : 'Sin valor';
+    });
+    sheet.querySelector('#pTot').textContent = $(tot);
+  };
+  sheet.querySelectorAll('[data-m]').forEach(i => { moneyInput(i); const o = i.oninput; i.oninput = () => { o(); calc(); }; });
+  sheet.querySelectorAll('[data-per]').forEach(i => i.onchange = calc);
+  calc();
+  document.getElementById('fPres').onsubmit = e => {
+    e.preventDefault();
+    editables.forEach(x => { x.monto = num(sheet.querySelector(`[data-m="${x.id}"]`).value); x.modo = sheet.querySelector(`[data-per="${x.id}"]`).value; x.elegido = true; });
+    S.config.sobresRevisados = true; guardar(); sheet.close(); toast('Presupuesto guardado');
+  };
+}
+
 /* ---------- Acciones nuevas ---------- */
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-a]'); if (!t || t.closest('#lock')) return;
   if (t.tagName === 'A') e.preventDefault();
   const a = t.dataset.a, id = t.dataset.id;
-  if (a === 'buscar-act'){ if (ACT) hojaActualizacion(); else buscarActualizacion('manual'); }
+  if (a === 'presupuesto') hojaPresupuestoMes();
+  else if (a === 'nueva-deuda') hojaEditar(null);
+  else if (a === 'buscar-act'){ if (ACT) hojaActualizacion(); else buscarActualizacion('manual'); }
   else if (a === 'ver-act') hojaActualizacion();
   else if (a === 'actualizar'){ if (ACT) { toast('Descargando…'); location.href = ACT.url; } }
   else if (a === 'versiones'){ const u = `https://github.com/${REPO}/releases`; if (NATIVO) location.href = u; else open(u, '_blank', 'noopener'); }
