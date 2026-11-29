@@ -82,8 +82,8 @@ def crear(deudas, salida):
     ws = hoja(wb, 'Sobres', ['Sobre', 'Calcular por', 'Valor'], [24, 16, 16],
               [['Gasolina', 'Día de trabajo', 20000], ['Mantenimiento moto', 'Mes', 120000],
                ['Ahorro', 'Mes', 200000], ['Casa y comida', 'Mes', None]], {'C': PESOS},
-              'Gasolina: lo que gastas en un día de trabajo. Los demás: lo que necesitas al mes. Puedes agregar sobres nuevos.')
-    dv2 = DataValidation(type='list', formula1='"Mes,Día de trabajo"', allow_blank=True)
+              'Calcular por: Día de trabajo, Semana, Quincena o Mes. Escribe lo que gastas en ese periodo; Finn lo pasa a mes. Puedes agregar sobres nuevos.')
+    dv2 = DataValidation(type='list', formula1='"Día de trabajo,Semana,Quincena,Mes"', allow_blank=True)
     ws.add_data_validation(dv2)
     dv2.add('B2:B40')
 
