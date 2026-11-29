@@ -316,6 +316,8 @@
   .pres-in input,.pres-in select{font:inherit;font-size:17px;border:0;border-radius:10px;background:var(--fill);color:var(--ink);padding:9px 12px;min-width:0}
   .pres-in input{flex:1;font-weight:600;font-variant-numeric:tabular-nums}
   .pres-in select{flex:none}
+  .act-prog{margin-top:14px} .act-prog .pbar{height:8px;border-radius:4px;margin:0} .act-prog .pbar i{transition:width .25s;background:var(--brand)}
+  .act-prog p{margin:8px 2px 0;font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
@@ -1878,7 +1880,7 @@ let _ver = null;
 async function versionApp(){ if (_ver) return _ver; try { if (NATIVO) _ver = (await plugin('App').getInfo()).version; } catch {} return _ver; }
 const cmpVer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
   for (let i = 0; i < 3; i++) if ((x[i]||0) !== (y[i]||0)) return (x[i]||0) - (y[i]||0); return 0; };
-const bloqueActualizacion = () => ACT ? `<div class="alert good"><b>Nueva versión ${esc(ACT.version)} de Finn</b>Tiene mejoras nuevas y tus datos se conservan. <a href="#" class="link" data-a="ver-act">Ver novedades</a></div>` : '';
+const bloqueActualizacion = () => ACT ? `<div class="alert good"><b>Nueva versión ${esc(ACT.version)} de Finn</b>Tiene mejoras nuevas y tus datos se conservan. <a href="#" class="link" data-a="actualizar-ya">Actualizar ahora</a> · <a href="#" class="link" data-a="ver-act">Novedades</a></div>` : '';
 let ultimaRevision = 0, estadoAct = 'nada';
 function filaAct(){
   if (ACT) return `<span class="ic" style="background:var(--green)">${svg('descarga')}</span><span class="tx"><b style="color:var(--blue);font-weight:600;white-space:normal">Actualizar a la versión ${esc(ACT.version)}</b><small style="white-space:normal">Toca para ver las novedades e instalar</small></span><span class="chip red">Nueva</span><span class="chev"></span>`;
@@ -1898,7 +1900,9 @@ async function buscarActualizacion(modo = 'auto'){
     if (!r.ok) throw new Error(r.status);
     const rel = await r.json(), nueva = String(rel.tag_name).replace(/^v/, ''), apk = (rel.assets || []).find(a => a.name.endsWith('.apk'));
     if (apk && cmpVer(nueva, v) > 0) {
-      ACT = {version:nueva, notas:String(rel.body || '').replace(/[*`]/g, '').trim(), url:apk.browser_download_url, actual:v};
+      const cuerpo = String(rel.body || ''), sha = (cuerpo.match(/sha256-apk:\s*([0-9a-fA-F]{64})/) || [])[1];
+      ACT = {version:nueva, notas:cuerpo.split('\n').filter(l => !/^\s*sha256-/i.test(l)).join('\n').replace(/[*`]/g, '').trim(),
+        url:apk.browser_download_url, sha:sha ? sha.toLowerCase() : null, actual:v};
       estadoAct = 'nueva';
       if (!sheet.open && !guia.open && !lock.open) render();
       if (manual || (modo === 'auto' && localStorage.getItem('finn-act-vista') !== nueva)) { localStorage.setItem('finn-act-vista', nueva); if (!guia.open && !lock.open) hojaActualizacion(); }
@@ -1918,8 +1922,9 @@ function hojaActualizacion(){
       <div style="color:var(--muted);font-size:15px">Tienes la ${esc(ACT.actual)}</div>
     </div>
     ${notas.length ? `<h2>Novedades</h2><div class="group plain" style="padding:12px 16px;font-size:15px;line-height:1.45">${notas.map(l => `<div>${esc(l.replace(/^[-•]\s*/, '• '))}</div>`).join('')}</div>` : ''}
-    <button class="btn" data-a="actualizar">Descargar e instalar</button>
-    <p class="foot">Se descarga el APK en tu navegador. Ábrelo desde la notificación y toca “Actualizar”. Tus ganancias, gastos y deudas se conservan.</p>
+    <div class="act-prog" id="actProg" hidden><div class="pbar"><i style="width:0%"></i></div><p id="actTxt">Preparando…</p></div>
+    <button class="btn" data-a="actualizar">Actualizar ahora</button>
+    <p class="foot">Finn descarga la versión nueva, revisa que llegó completa y abre el instalador de Android: solo toca “Actualizar”. Tus ganancias, gastos y deudas se conservan.</p>
   </div>`);
 }
 plugin('App')?.addListener('resume', () => buscarActualizacion('auto'));
@@ -1973,6 +1978,40 @@ function hojaPresupuestoMes(){
   };
 }
 
+/* ---------- Instalar la actualización dentro de Finn (como Ada) ---------- */
+let esperandoPermiso = false, instalando = false;
+async function instalarActualizacion(){
+  if (!ACT || instalando) return;
+  const AP = plugin('Actualizador');
+  // Versiones viejas sin huella, o fuera de la app de Android: se descarga con el navegador.
+  if (!AP || !ACT.sha) { toast('Descargando…'); location.href = ACT.url; return; }
+  if (!document.getElementById('actProg')) hojaActualizacion();
+  const caja = document.getElementById('actProg'), barra = caja.querySelector('i'), txt = document.getElementById('actTxt'), btn = sheet.querySelector('[data-a="actualizar"]');
+  const mb = n => (n / 1048576).toFixed(1).replace('.', ',');
+  instalando = true; caja.hidden = false; btn.disabled = true; btn.textContent = 'Descargando…'; barra.style.width = '0%'; txt.textContent = 'Conectando con GitHub…';
+  const oyente = await AP.addListener('progreso', e => {
+    if (e.porcentaje >= 0) { barra.style.width = e.porcentaje + '%'; txt.textContent = `Descargando… ${e.porcentaje} % · ${mb(e.recibido)} de ${mb(e.total)} MB`; }
+    else txt.textContent = `Descargando… ${mb(e.recibido)} MB`;
+  });
+  try {
+    await AP.instalar({url: ACT.url, sha256: ACT.sha});
+    barra.style.width = '100%'; txt.textContent = 'Descarga verificada ✓ Toca “Actualizar” en la ventana de Android.';
+    btn.textContent = 'Abriendo el instalador…'; vibrar();
+    setTimeout(() => { if (sheet.open) { btn.disabled = false; btn.textContent = 'Abrir el instalador otra vez'; } }, 6000);
+  } catch (e) {
+    txt.textContent = e?.message || 'No se pudo actualizar.';
+    btn.disabled = false;
+    if (e?.code === 'PERMISO') { esperandoPermiso = true; btn.textContent = 'Ya lo permití, actualizar'; }
+    else btn.textContent = 'Intentar de nuevo';
+  } finally { instalando = false; oyente.remove(); }
+}
+// Al volver de los ajustes de Android con el permiso dado, sigue solo.
+plugin('App')?.addListener('resume', async () => {
+  if (!esperandoPermiso || !ACT) return;
+  const r = await plugin('Actualizador')?.puedeInstalar().catch(() => null);
+  if (r?.permitido) { esperandoPermiso = false; instalarActualizacion(); }
+});
+
 /* ---------- Acciones nuevas ---------- */
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-a]'); if (!t || t.closest('#lock')) return;
@@ -1982,7 +2021,8 @@ document.addEventListener('click', async e => {
   else if (a === 'nueva-deuda') hojaEditar(null);
   else if (a === 'buscar-act'){ if (ACT) hojaActualizacion(); else buscarActualizacion('manual'); }
   else if (a === 'ver-act') hojaActualizacion();
-  else if (a === 'actualizar'){ if (ACT) { toast('Descargando…'); location.href = ACT.url; } }
+  else if (a === 'actualizar') instalarActualizacion();
+  else if (a === 'actualizar-ya') { hojaActualizacion(); instalarActualizacion(); }
   else if (a === 'versiones'){ const u = `https://github.com/${REPO}/releases`; if (NATIVO) location.href = u; else open(u, '_blank', 'noopener'); }
   else if (a === 'guia'){ if (sheet.open) sheet.close(); abrirGuia(); }
   else if (a === 'cierre') hojaCierre();
