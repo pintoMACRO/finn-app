@@ -195,19 +195,72 @@
   .ring.lg{width:52px;height:52px} .ring.lg::after{width:40px;height:40px}
   button.group.cell{width:100%}
   /* Pantalla de bloqueo con PIN */
-  dialog#lock{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border-radius:0;background:var(--bg);animation:none}
-  dialog#lock[open]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+  dialog#lock{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border-radius:0;animation:none;padding:0;
+    background:radial-gradient(130% 55% at 50% -5%, color-mix(in srgb,var(--brand) 16%,var(--bg)) 0%, var(--bg) 62%)}
+  dialog#lock[open]{display:flex;align-items:center;justify-content:center}
   dialog#lock::backdrop{background:var(--bg)}
-  .lk-ic{width:60px;height:60px;border-radius:15px;background:var(--brand);display:grid;place-items:center}
-  .lk-ic svg{width:32px;height:32px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-  .lk-t{font-size:20px;font-weight:500;margin:6px 0 4px}
-  .dots{display:flex;gap:18px} .dots i{width:13px;height:13px;border-radius:50%;border:1.5px solid var(--ink)} .dots i.on{background:var(--ink)}
-  .dots.shake{animation:shake .4s}
-  @keyframes shake{20%,60%{transform:translateX(-10px)}40%,80%{transform:translateX(10px)}}
-  .keypad{display:grid;grid-template-columns:repeat(3,78px);gap:16px 26px;margin-top:26px}
-  .keypad button{width:78px;height:78px;border-radius:50%;background:var(--fill);font-size:32px;display:grid;place-items:center}
-  .keypad button:active{background:var(--sep)}
-  .keypad .blank{background:none}
+  dialog#lock.sale{animation:pinSale .45s cubic-bezier(.4,0,.2,1) forwards}
+  @keyframes pinSale{to{opacity:0;transform:scale(1.07);filter:blur(8px)}}
+  .lk{display:flex;flex-direction:column;align-items:center;gap:14px;padding-bottom:env(safe-area-inset-bottom)}
+  .lk-ic{width:64px;height:64px;border-radius:16px;background:var(--brand);display:grid;place-items:center;
+    box-shadow:0 10px 26px color-mix(in srgb,var(--brand) 35%,transparent);transition:background .3s,transform .4s cubic-bezier(.34,1.56,.64,1)}
+  .lk-ic svg{width:34px;height:34px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;overflow:visible}
+  .lk-ic .arco{transform-box:view-box;transform-origin:16px 11px;transition:transform .45s cubic-bezier(.34,1.56,.64,1)}
+  .lk.abierto .lk-ic{background:var(--green);transform:scale(1.08)}
+  .lk.abierto .arco{transform:translateY(-3.5px) rotate(-34deg)}
+  .lk-t{font-size:20px;font-weight:600;margin:8px 0 4px;letter-spacing:-.01em}
+  .lk-t.cambio{animation:tituloCambio .38s cubic-bezier(.2,.9,.3,1)}
+  @keyframes tituloCambio{from{opacity:0;transform:translateX(28px)}}
+  .dots{display:flex;gap:20px;height:18px;align-items:center}
+  .dots i{width:14px;height:14px;border-radius:50%;border:1.6px solid color-mix(in srgb,var(--ink) 55%,transparent);transition:background .18s,border-color .18s}
+  .dots i.on{background:var(--brand);border-color:var(--brand);animation:punto .32s cubic-bezier(.34,1.9,.64,1)}
+  @keyframes punto{0%{transform:scale(.3)}60%{transform:scale(1.35)}100%{transform:scale(1)}}
+  .dots.mal i{background:var(--red);border-color:var(--red)}
+  .dots.mal{animation:sacude .55s cubic-bezier(.36,.07,.19,.97)}
+  @keyframes sacude{10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(5px)}30%,50%,70%{transform:translateX(-11px)}40%,60%{transform:translateX(11px)}}
+  .dots.bien i{background:var(--green);border-color:var(--green);animation:puntoBien .45s cubic-bezier(.34,1.8,.64,1) both;animation-delay:calc(var(--d) * 55ms)}
+  @keyframes puntoBien{50%{transform:scale(1.45)}}
+  .keypad{display:grid;grid-template-columns:repeat(3,78px);gap:16px 26px;margin-top:28px}
+  .keypad button{width:78px;height:78px;border-radius:50%;background:color-mix(in srgb,var(--fill) 85%,transparent);font-size:32px;font-weight:400;display:grid;place-items:center;
+    -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);transition:background .4s,transform .3s cubic-bezier(.34,1.56,.64,1)}
+  .keypad button:active{background:color-mix(in srgb,var(--brand) 22%,var(--fill));transform:scale(.9);transition:background 0s,transform .06s}
+  .keypad .blank,.keypad .blank:active{background:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+  .keypad .blank{font-size:17px;color:var(--blue)}
+  .keypad .blank svg{width:30px;height:30px;fill:none;stroke:var(--ink);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .lk.entra .lk-ic{animation:pinIc .7s cubic-bezier(.34,1.56,.64,1) both}
+  .lk.entra .lk-t,.lk.entra .dots{animation:subeIn .55s cubic-bezier(.2,.9,.3,1) .12s both}
+  .lk.entra .keypad button{animation:teclaIn .5s cubic-bezier(.2,.9,.3,1.25) both;animation-delay:calc(.2s + var(--i) * 26ms)}
+  @keyframes pinIc{from{opacity:0;transform:translateY(-30px) scale(.6) rotate(-12deg)}}
+  @keyframes teclaIn{from{opacity:0;transform:translateY(18px) scale(.8)}}
+  @keyframes subeIn{from{opacity:0;transform:translateY(18px) scale(.985)}}
+  /* Entrada de la app (después del logo o del PIN) */
+  body.entra main > *{animation:subeIn .6s cubic-bezier(.2,.9,.3,1) both;animation-delay:calc(var(--n,0) * 45ms)}
+  body.entra .fab-bar{animation:subeIn .6s cubic-bezier(.2,.9,.3,1) .28s both}
+  body.entra nav.tabs{animation:subeIn .5s cubic-bezier(.2,.9,.3,1) .05s both}
+  /* Animación de entrada con el logo de Finn */
+  #intro{position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;
+    background:radial-gradient(120% 70% at 50% 40%, color-mix(in srgb,var(--brand) 10%,var(--bg)) 0%, var(--bg) 70%);
+    animation:introSale .5s cubic-bezier(.4,0,.2,1) 1.45s forwards}
+  @keyframes introSale{to{opacity:0;visibility:hidden}}
+  .in-logo{width:116px;height:116px;filter:drop-shadow(0 14px 26px rgb(11 110 79 / .3));animation:inPop .75s cubic-bezier(.34,1.56,.64,1) both, inSube .5s cubic-bezier(.4,0,.2,1) 1.4s forwards}
+  .in-logo svg{width:100%;height:100%;display:block;overflow:visible}
+  @keyframes inPop{from{opacity:0;transform:scale(.55) rotate(-8deg)}}
+  @keyframes inSube{to{transform:scale(1.18) translateY(-10px)}}
+  .in-card{animation:inCard .6s cubic-bezier(.2,.9,.3,1.3) .3s both}
+  @keyframes inCard{from{transform:translateY(90px)}}
+  .in-wallet{transform-box:fill-box;transform-origin:center;animation:inWallet .5s cubic-bezier(.34,1.56,.64,1) .12s both}
+  @keyframes inWallet{from{transform:scaleY(.6) scaleX(.9);opacity:0}}
+  .in-f{stroke-dasharray:100;stroke-dashoffset:100;animation:inDibuja .55s cubic-bezier(.6,0,.2,1) .55s forwards}
+  @keyframes inDibuja{to{stroke-dashoffset:0}}
+  .in-clasp{animation:inFade .3s ease-out .7s both}
+  .in-coin{transform-box:fill-box;transform-origin:center;animation:inMoneda .55s cubic-bezier(.34,1.9,.64,1) .85s both}
+  @keyframes inMoneda{from{transform:scale(0)}60%{transform:scale(1.35)}}
+  @keyframes inFade{from{opacity:0}}
+  .in-name{display:flex;font-size:40px;font-weight:700;letter-spacing:-.03em;color:var(--brand)}
+  .in-name span{display:inline-block;animation:inLetra .5s cubic-bezier(.2,.9,.3,1.3) both;animation-delay:calc(.62s + var(--i) * 55ms)}
+  @keyframes inLetra{from{opacity:0;transform:translateY(16px)}}
+  .in-tag{font-size:15px;color:var(--muted);animation:inFade .5s ease-out .95s both}
+  @media (prefers-reduced-motion: reduce){ #intro{display:none} .lk.entra *, body.entra *{animation:none!important} }
   .foot .alert{color:var(--ink);font-size:15px}
   /* Guía paso a paso */
   dialog#guia{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border-radius:0;background:var(--bg);padding:0;overflow:auto}
@@ -266,6 +319,18 @@
 </style>
 </head>
 <body>
+<div id="intro" aria-hidden="true">
+  <div class="in-logo"><svg viewBox="0 0 512 512">
+    <rect width="512" height="512" rx="116" fill="#0b6e4f"/>
+    <g class="in-card"><g transform="rotate(-8 248 178)"><rect x="150" y="118" width="196" height="120" rx="22" fill="#cdeee0"/><rect x="166" y="150" width="120" height="14" rx="7" fill="#0b6e4f" opacity=".25"/></g></g>
+    <rect class="in-wallet" x="112" y="186" width="288" height="208" rx="40" fill="#fff"/>
+    <rect class="in-clasp" x="300" y="250" width="100" height="80" rx="26" fill="#e6f5ee"/>
+    <circle class="in-coin" cx="338" cy="290" r="18" fill="#1f9e6e"/>
+    <path class="in-f" pathLength="100" d="M168 248h70M168 248v92M168 292h52" stroke="#0b6e4f" stroke-width="22" stroke-linecap="round" fill="none"/>
+  </svg></div>
+  <div class="in-name"><span style="--i:0">F</span><span style="--i:1">i</span><span style="--i:2">n</span><span style="--i:3">n</span></div>
+  <div class="in-tag">Tu plata clara, todos los días</div>
+</div>
 <main id="app"></main>
 
 <div class="fab-bar" id="fab"></div>
@@ -1424,31 +1489,84 @@ async function hashPin(p){
   if (crypto.subtle){ const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('finn:'+p)); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''); }
   let h = 0; for (const c of 'finn:'+p) h = (h*31 + c.charCodeAt(0)) | 0; return String(h);
 }
-function pedirPin(titulo, cancelable){
+const espera = ms => new Promise(r => setTimeout(r, ms));
+const TECLA_BORRAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="M17 9.5l-5 5M12 9.5l5 5"/></svg>';
+/** Pide un PIN de 4 números. Con `validar`, sacude si está mal y solo resuelve cuando está bien (con animación). */
+function pedirPin(titulo, cancelable, validar){
   return new Promise(res => {
-    let v = '';
-    lock.innerHTML = `<div class="lk-ic">${svg('candado')}</div><p class="lk-t">${esc(titulo)}</p><div class="dots">${'<i></i>'.repeat(4)}</div>
-      <div class="keypad">${[1,2,3,4,5,6,7,8,9].map(n=>`<button data-k="${n}">${n}</button>`).join('')}
-        <button class="blank" ${cancelable ? 'data-k="x"' : 'disabled'} style="font-size:17px">${cancelable ? 'Cancelar' : ''}</button>
-        <button data-k="0">0</button><button class="blank" data-k="<" style="font-size:24px" aria-label="Borrar">⌫</button></div>`;
-    if (!lock.open) lock.showModal();
-    const dots = lock.querySelectorAll('.dots i');
-    lock.onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; const k = b.dataset.k; vibrar();
-      if (k === 'x'){ lock.close(); return res(null); }
-      if (k === '<') v = v.slice(0,-1); else if (v.length < 4) v += k;
-      dots.forEach((d,i) => d.classList.toggle('on', i < v.length));
-      if (v.length === 4) { lock.onclick = null; setTimeout(() => res(v), 150); }
+    let v = '', ocupado = false;
+    const primera = !lock.open || !lock.querySelector('.lk');
+    if (primera) {
+      lock.innerHTML = `<div class="lk entra">
+        <div class="lk-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path class="arco" d="M8 11V7a4 4 0 0 1 8 0v4"/><path d="M12 15v2.5"/></svg></div>
+        <p class="lk-t" aria-live="polite"></p><div class="dots" role="img" aria-label="PIN">${'<i></i>'.repeat(4)}</div>
+        <div class="keypad">${['1','2','3','4','5','6','7','8','9','x','0','<'].map((k, i) =>
+          k === 'x' ? `<button class="blank" data-k="x" style="--i:${i}"></button>`
+          : k === '<' ? `<button class="blank" data-k="<" aria-label="Borrar" style="--i:${i}">${TECLA_BORRAR}</button>`
+          : `<button data-k="${k}" style="--i:${i}">${k}</button>`).join('')}</div></div>`;
+      lock.classList.remove('sale');
+      if (!lock.open) lock.showModal();
+    }
+    const lk = lock.querySelector('.lk'), t = lk.querySelector('.lk-t'), puntos = [...lk.querySelectorAll('.dots i')], cancelar = lk.querySelector('[data-k="x"]');
+    lk.classList.remove('abierto'); lk.querySelector('.dots').className = 'dots';
+    if (!primera) { lk.classList.remove('entra'); t.classList.remove('cambio'); void t.offsetWidth; t.classList.add('cambio'); }
+    t.textContent = titulo;
+    cancelar.textContent = cancelable ? 'Cancelar' : ''; cancelar.disabled = !cancelable;
+    const pintar = () => puntos.forEach((d, i) => d.classList.toggle('on', i < v.length));
+    pintar();
+    lock.onclick = async e => {
+      const b = e.target.closest('[data-k]'); if (!b || ocupado) return; const k = b.dataset.k; vibrar();
+      if (k === 'x') { if (!cancelable) return; ocupado = true; await cerrarLock(); return res(null); }
+      if (k === '<') { v = v.slice(0, -1); return pintar(); }
+      if (v.length >= 4) return;
+      v += k; pintar();
+      if (v.length < 4) return;
+      ocupado = true; await espera(180);
+      if (!validar) return res(v);
+      if (await validar(v)) { await exitoPin(); return res(v); }
+      await errorPin(); v = ''; pintar(); ocupado = false;
     };
   });
 }
+async function errorPin(){
+  const d = lock.querySelector('.dots'); d.classList.remove('mal'); void d.offsetWidth; d.classList.add('mal');
+  navigator.vibrate?.([35, 60, 35]); await espera(600); d.classList.remove('mal');
+}
+async function exitoPin(){
+  const lk = lock.querySelector('.lk'), d = lk.querySelector('.dots');
+  d.querySelectorAll('i').forEach((x, i) => x.style.setProperty('--d', i));
+  d.classList.add('bien'); await espera(160); lk.classList.add('abierto'); vibrar(); await espera(420);
+}
+async function cerrarLock(){
+  if (!lock.open) return;
+  lock.classList.add('sale'); await espera(430); lock.close(); lock.classList.remove('sale'); lock.innerHTML = '';
+}
 async function desbloquear(){
   if (!S.config.pin || DEMO) return;
-  while (true){
-    const p = await pedirPin('Escribe tu PIN');
-    if (await hashPin(p) === S.config.pin) { lock.close(); return; }
-    lock.querySelector('.dots').classList.add('shake'); navigator.vibrate?.([40,40,40]);
-    await new Promise(r => setTimeout(r, 450));
-  }
+  await pedirPin('Escribe tu PIN', false, async p => await hashPin(p) === S.config.pin);
+  await cerrarLock(); entradaApp();
+}
+/** Crear o cambiar el PIN: dos pasos, el segundo sacude si no coincide. */
+async function crearPin(){
+  const p1 = await pedirPin('Crea un PIN de 4 números', true); if (!p1) return false;
+  const p2 = await pedirPin('Escríbelo otra vez', true, async p => p === p1); if (!p2) return false;
+  S.config.pin = await hashPin(p1); guardar(); await cerrarLock(); toast('PIN activado'); return true;
+}
+/** La app aparece suave (después del logo o del PIN). */
+function entradaApp(){
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  [...app.children].slice(0, 10).forEach((c, i) => c.style.setProperty('--n', i));
+  document.body.classList.remove('entra'); void document.body.offsetWidth; document.body.classList.add('entra');
+  setTimeout(() => document.body.classList.remove('entra'), 1100);
+}
+/** Animación de entrada con el logo de Finn (solo al abrir la app en frío). */
+function introFinn(){
+  const el = document.getElementById('intro');
+  if (!el) return Promise.resolve();
+  const saltar = (DEMO && !Q.has('intro')) || matchMedia('(prefers-reduced-motion: reduce)').matches || sessionStorage.getItem('finn-intro');
+  if (saltar) { el.remove(); return Promise.resolve(); }
+  sessionStorage.setItem('finn-intro', '1');
+  return new Promise(r => { setTimeout(r, 1400); setTimeout(() => el.remove(), 2000); });
 }
 let oculto = 0;
 document.addEventListener('visibilitychange', () => {
@@ -1747,8 +1865,7 @@ guia.addEventListener('click', async e => {
   else if (a === 'agregar-deuda') { if (agregarDeuda()) pintarGuia(); }
   else if (a === 'quitar-fijo') { S.fijos = S.fijos.filter(x => x.id !== b.dataset.id); guardar(); pintarGuia(); }
   else if (a === 'quitar-deuda') { if (!await preguntar('¿Quitar esta deuda?', 'Se borra con sus pagos.', 'Quitar')) return; S.pagos = S.pagos.filter(p => p.deudaId !== b.dataset.id); S.deudas = S.deudas.filter(x => x.id !== b.dataset.id); guardar(); pintarGuia(); }
-  else if (a === 'pin') { const p1 = await pedirPin('Crea un PIN de 4 números', true); if (p1) { const p2 = await pedirPin('Escríbelo otra vez', true); lock.close();
-      if (p2 && p1 === p2) { S.config.pin = await hashPin(p1); guardar(); toast('PIN activado'); } else if (p2) toast('Los PIN no coinciden'); } pintarGuia(); }
+  else if (a === 'pin') { await crearPin(); pintarGuia(); }
   else if (a === 'siguiente') {
     const P = PASOS[paso]; if (P.leer && P.leer() === false) return; guardar();
     if (paso === PASOS.length - 1) { terminarGuia(); toast('¡Listo! Finn está configurado'); } else { paso++; pintarGuia(); }
@@ -1896,11 +2013,7 @@ document.addEventListener('click', async e => {
   }
   else if (a === 'pin-set'){
     sheet.close();
-    const p1 = await pedirPin('Crea un PIN de 4 números', true); if (!p1) return hojaAjustes();
-    const p2 = await pedirPin('Escríbelo otra vez', true); if (!p2) return hojaAjustes();
-    lock.close();
-    if (p1 !== p2) { toast('Los PIN no coinciden'); return hojaAjustes(); }
-    S.config.pin = await hashPin(p1); guardar(); toast('PIN activado'); hojaAjustes();
+    await crearPin(); hojaAjustes();
   }
   else if (a === 'pin-quitar'){
     if (!await preguntar('¿Quitar el PIN?', 'Cualquiera que tenga tu celular podrá abrir Finn.', 'Quitar')) return;
@@ -1978,9 +2091,14 @@ if (Q.get('abrir') === 'deuda') hojaDeuda(S.deudas[Number(Q.get('n')||0)]);
 if (Q.get('abrir') === 'pin') pedirPin('Escribe tu PIN');
 if (Q.get('abrir') === 'alerta') preguntar('¿Borrar este gasto?', 'Se quitará de su sobre.', 'Borrar');
 if (Q.get('y')) scrollTo(0, +Q.get('y'));
-if (Q.get('abrir') === 'guia') abrirGuia(+Q.get('paso') || 0);
-else if (!DEMO && !S.config.configurado && !S.ingresos.length) abrirGuia();
-desbloquear();
+(async () => {
+  const conIntro = !!document.getElementById('intro') && !(DEMO && !Q.has('intro'));
+  await introFinn();
+  if (Q.get('abrir') === 'guia') abrirGuia(+Q.get('paso') || 0);
+  else if (!DEMO && !S.config.configurado && !S.ingresos.length) abrirGuia();
+  if (S.config.pin && !DEMO) await desbloquear();
+  else if (conIntro) entradaApp();
+})();
 if (NATIVO && !DEMO) setTimeout(() => buscarActualizacion('auto'), 2500);
 if (!DEMO && !NATIVO && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 programarAvisos();
