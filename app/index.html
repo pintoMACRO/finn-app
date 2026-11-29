@@ -294,6 +294,7 @@ const ICONOS = {
   mascota:'<circle cx="6" cy="10" r="2"/><circle cx="18" cy="10" r="2"/><circle cx="9.5" cy="5.5" r="2"/><circle cx="14.5" cy="5.5" r="2"/><path d="M8 18c0-3 2-6 4-6s4 3 4 6-2 3-4 3-4 0-4-3z"/>',
   estrella:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>',
   billete:'<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h.01M18 12h.01"/>',
+  descarga:'<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   candado:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
 };
 const svg = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONOS[k]||ICONOS.estrella}</svg>`;
@@ -1013,6 +1014,12 @@ function hojaAjustes(){
   abrir(`
   <div class="sh-head"><button data-close>Listo</button><h3 id="sheetTitle">Ajustes</h3><span style="width:40px"></span></div>
   <div class="sh-body">
+    <div class="group" style="margin-top:14px">
+      <div class="cell"><img src="icon-192.png" alt="" width="44" height="44" style="border-radius:10px;flex:none"><span class="tx"><b style="font-weight:600">Finn</b><small id="verApp">${NATIVO ? 'Versión …' : 'Versión web'}</small></span></div>
+      <button class="cell" data-a="buscar-act" id="actRow">${filaAct()}</button>
+      <button class="cell link" data-a="versiones">Historial de versiones</button>
+    </div>
+    <p class="foot">Finn revisa en GitHub si hay una versión nueva cada vez que lo abres y cuando entras aquí. Al actualizar no se pierden tus datos.</p>
     <div class="group plain" style="margin-top:14px"><button class="cell link" data-a="guia">Configuración guiada (paso a paso)</button></div>
     <h2>Días que trabajas</h2>
     <div class="group"><div class="days">${[1,2,3,4,5,6,0].map(d=>`<button type="button" data-dia="${d}" aria-pressed="${S.config.diasTrabajo.includes(d)}" aria-label="${SEMANA[d]}">${DIAS[d]}</button>`).join('')}</div></div>
@@ -1022,13 +1029,6 @@ function hojaAjustes(){
       ? `<button class="cell link" data-a="pin-set">Cambiar PIN</button><button class="cell danger" data-a="pin-quitar">Quitar PIN</button>`
       : `<button class="cell link" data-a="pin-set">Bloquear Finn con PIN</button>`}</div>
     <p class="foot">Finn pide el PIN al abrirse y cuando vuelves después de un minuto.</p>
-    <h2>Acerca de Finn</h2>
-    <div class="group plain">
-      <div class="cell"><span class="tx"><b>Versión</b></span><span class="val" style="color:var(--muted)" id="verApp">${NATIVO ? '…' : 'web'}</span></div>
-      <button class="cell link" data-a="buscar-act">${ACT ? `Instalar la versión ${ACT.version}` : 'Buscar actualizaciones'}</button>
-      <button class="cell link" data-a="versiones">Ver todas las versiones</button>
-    </div>
-    <p class="foot">Finn revisa solo si hay versión nueva cada vez que lo abres. Al actualizar no se pierden tus datos.</p>
     <h2>Copia de seguridad</h2>
     <div class="group plain">
       <button class="cell link" data-act="exportar">Exportar mis datos (.json)</button>
@@ -1044,7 +1044,8 @@ function hojaAjustes(){
     if (!set.size) return toast('Elige al menos un día');
     S.config.diasTrabajo = [...set]; guardar(); b.setAttribute('aria-pressed', set.has(d));
   });
-  versionApp().then(v => { const el = document.getElementById('verApp'); if (el && v) el.textContent = v; });
+  versionApp().then(v => { const el = document.getElementById('verApp'); if (el && v) el.textContent = 'Versión ' + v; });
+  buscarActualizacion('ajustes');
   document.getElementById('impx').onchange = e => importarExcel(e.target.files[0]);
   document.getElementById('imp').onchange = async e => {
     const file = e.target.files[0]; if (!file) return;
@@ -1738,22 +1739,32 @@ async function versionApp(){ if (_ver) return _ver; try { if (NATIVO) _ver = (aw
 const cmpVer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
   for (let i = 0; i < 3; i++) if ((x[i]||0) !== (y[i]||0)) return (x[i]||0) - (y[i]||0); return 0; };
 const bloqueActualizacion = () => ACT ? `<div class="alert good"><b>Nueva versión ${esc(ACT.version)} de Finn</b>Tiene mejoras nuevas y tus datos se conservan. <a href="#" class="link" data-a="ver-act">Ver novedades</a></div>` : '';
-let ultimaRevision = 0;
-async function buscarActualizacion(manual){
+let ultimaRevision = 0, estadoAct = 'nada';
+function filaAct(){
+  if (ACT) return `<span class="ic" style="background:var(--green)">${svg('descarga')}</span><span class="tx"><b style="color:var(--blue);font-weight:600">Actualizar a la versión ${esc(ACT.version)}</b><small>Toca para ver las novedades e instalar</small></span><span class="chip red">Nueva</span><span class="chev"></span>`;
+  const sub = {revisando:'Buscando en GitHub…', aldia:'Estás al día ✓', error:'No pude revisar. ¿Tienes internet?'}[estadoAct] || (NATIVO ? 'Revisa si hay una versión nueva' : 'Solo en la app de Android');
+  return `<span class="ic" style="background:var(--blue)">${svg('descarga')}</span><span class="tx"><b style="color:var(--blue)">Buscar actualizaciones</b><small>${sub}</small></span>`;
+}
+const pintarFilaAct = () => { const el = document.getElementById('actRow'); if (el) el.innerHTML = filaAct(); };
+async function buscarActualizacion(modo = 'auto'){
+  if (modo === true) modo = 'manual'; if (modo === false) modo = 'auto';
   const v = await versionApp();
-  if (!v) { if (manual) toast('Las actualizaciones son para la app de Android'); return; }
-  if (!manual && Date.now() - ultimaRevision < 36e5) return;
-  ultimaRevision = Date.now();
+  if (!v) { if (modo === 'manual') toast('Las actualizaciones son para la app de Android'); return; }
+  if (modo === 'auto' && Date.now() - ultimaRevision < 36e5) return;
+  ultimaRevision = Date.now(); estadoAct = 'revisando'; pintarFilaAct();
+  const manual = modo === 'manual';
   try {
     const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {headers:{Accept:'application/vnd.github+json'}, cache:'no-store'});
     if (!r.ok) throw new Error(r.status);
     const rel = await r.json(), nueva = String(rel.tag_name).replace(/^v/, ''), apk = (rel.assets || []).find(a => a.name.endsWith('.apk'));
     if (apk && cmpVer(nueva, v) > 0) {
       ACT = {version:nueva, notas:String(rel.body || '').replace(/[*`]/g, '').trim(), url:apk.browser_download_url, actual:v};
+      estadoAct = 'nueva';
       if (!sheet.open && !guia.open && !lock.open) render();
-      if (manual || localStorage.getItem('finn-act-vista') !== nueva) { localStorage.setItem('finn-act-vista', nueva); if (!guia.open && !lock.open) hojaActualizacion(); }
-    } else { ACT = null; if (manual) toast(`Tienes la última versión (${v})`); }
-  } catch (e) { if (manual) toast('No pude revisar. ¿Tienes internet?'); }
+      if (manual || (modo === 'auto' && localStorage.getItem('finn-act-vista') !== nueva)) { localStorage.setItem('finn-act-vista', nueva); if (!guia.open && !lock.open) hojaActualizacion(); }
+    } else { ACT = null; estadoAct = 'aldia'; if (manual) toast(`Tienes la última versión (${v})`); }
+  } catch (e) { estadoAct = 'error'; if (manual) toast('No pude revisar. ¿Tienes internet?'); }
+  pintarFilaAct();
 }
 function hojaActualizacion(){
   if (!ACT) return;
@@ -1771,14 +1782,14 @@ function hojaActualizacion(){
     <p class="foot">Se descarga el APK en tu navegador. Ábrelo desde la notificación y toca “Actualizar”. Tus ganancias, gastos y deudas se conservan.</p>
   </div>`);
 }
-plugin('App')?.addListener('resume', () => buscarActualizacion(false));
+plugin('App')?.addListener('resume', () => buscarActualizacion('auto'));
 
 /* ---------- Acciones nuevas ---------- */
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-a]'); if (!t || t.closest('#lock')) return;
   if (t.tagName === 'A') e.preventDefault();
   const a = t.dataset.a, id = t.dataset.id;
-  if (a === 'buscar-act'){ if (ACT) hojaActualizacion(); else buscarActualizacion(true); }
+  if (a === 'buscar-act'){ if (ACT) hojaActualizacion(); else buscarActualizacion('manual'); }
   else if (a === 'ver-act') hojaActualizacion();
   else if (a === 'actualizar'){ if (ACT) { toast('Descargando…'); location.href = ACT.url; } }
   else if (a === 'versiones'){ const u = `https://github.com/${REPO}/releases`; if (NATIVO) location.href = u; else open(u, '_blank', 'noopener'); }
@@ -1896,7 +1907,7 @@ if (Q.get('y')) scrollTo(0, +Q.get('y'));
 if (Q.get('abrir') === 'guia') abrirGuia(+Q.get('paso') || 0);
 else if (!DEMO && !S.config.configurado && !S.ingresos.length) abrirGuia();
 desbloquear();
-if (NATIVO && !DEMO) setTimeout(() => buscarActualizacion(false), 2500);
+if (NATIVO && !DEMO) setTimeout(() => buscarActualizacion('auto'), 2500);
 if (!DEMO && !NATIVO && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 programarAvisos();
 </script>

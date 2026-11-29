@@ -66,13 +66,19 @@ jobs:
       - run: npx cap sync android
 
       - name: Llave de firma
+        id: llave
         env:
           FINN_KEYSTORE_B64: ${{ secrets.FINN_KEYSTORE_B64 }}
         run: |
-          if [ -z "$FINN_KEYSTORE_B64" ]; then echo "Falta el secreto FINN_KEYSTORE_B64"; exit 1; fi
+          if [ -z "$FINN_KEYSTORE_B64" ]; then
+            echo "::warning::Falta el secreto FINN_KEYSTORE_B64: no se publica APK (sin la misma llave no se podría actualizar encima)."
+            echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           echo "$FINN_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/finn.keystore"
+          echo "ok=true" >> "$GITHUB_OUTPUT"
 
       - name: Construir APK
+        if: steps.llave.outputs.ok == 'true'
         working-directory: android
         env:
           FINN_KEYSTORE: ${{ runner.temp }}/finn.keystore
@@ -81,6 +87,7 @@ jobs:
           ./gradlew assembleDebug --no-daemon -PfinnVersionName=${{ steps.v.outputs.version }} -PfinnVersionCode=${{ steps.v.outputs.code }}
 
       - name: Publicar versión
+        if: steps.llave.outputs.ok == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           V: ${{ steps.v.outputs.version }}
