@@ -270,8 +270,8 @@
   @keyframes inFade{to{opacity:1}}
   #intro.anda{animation:introSale .45s cubic-bezier(.4,0,.2,1) 1.25s forwards}
   @keyframes introSale{to{opacity:0;visibility:hidden}}
-  /* Sin barra de desplazamiento (era la línea gris de la derecha) */
-  html{scrollbar-width:none} html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}
+  /* Sin barras de desplazamiento en ninguna parte (como en el iPhone): se sigue deslizando, pero sin la línea gris */
+  *{scrollbar-width:none} *::-webkit-scrollbar{display:none;width:0;height:0}
   @media (prefers-reduced-motion: reduce){ #intro{display:none} .lk.entra *, body.entra *{animation:none!important} }
   .foot .alert{color:var(--ink);font-size:15px}
   /* Guía paso a paso */
@@ -882,7 +882,9 @@ if (!('closedBy' in HTMLDialogElement.prototype)) {
     sheet.close();
   });
 }
-function abrir(html){ sheet.innerHTML = html; if (!sheet.open){ sheet.showModal(); document.body.classList.add('sheet-open'); } sheet.scrollTop = 0;
+/** Abre una hoja/guía sin dejar el recuadro de foco en su primer botón (Android lo pinta naranja). */
+function modal(d){ d.showModal(); const a = document.activeElement; if (d.contains(a) && a.matches('button, a, label')) a.blur(); }
+function abrir(html){ sheet.innerHTML = html; if (!sheet.open){ modal(sheet); document.body.classList.add('sheet-open'); } sheet.scrollTop = 0;
   if (document.activeElement?.closest('.sh-head')) document.activeElement.blur(); }
 sheet.addEventListener('close', () => { document.body.classList.remove('sheet-open'); sheet.style.transform=''; render(); });
 // Arrastrar la hoja hacia abajo desde la cabecera para cerrarla
@@ -900,7 +902,7 @@ const alerta = document.getElementById('alerta');
 function preguntar(titulo, msg, accion = 'Eliminar'){
   return new Promise(ok => {
     alerta.innerHTML = `<h4 id="alT">${esc(titulo)}</h4><p>${esc(msg)}</p><div class="bt"><button data-r="0">Cancelar</button><button class="rojo" data-r="1">${esc(accion)}</button></div>`;
-    alerta.showModal();
+    modal(alerta);
     alerta.querySelectorAll('[data-r]').forEach(b => b.onclick = ev => { ev.stopPropagation(); alerta.close(); ok(b.dataset.r === '1'); });
     alerta.oncancel = () => ok(false);
   });
@@ -1518,7 +1520,7 @@ function pedirPin(titulo, cancelable, validar){
           : k === '<' ? `<button class="blank" data-k="<" aria-label="Borrar" style="--i:${i}">${TECLA_BORRAR}</button>`
           : `<button data-k="${k}" style="--i:${i}">${k}</button>`).join('')}</div></div>`;
       lock.classList.remove('sale');
-      if (!lock.open) lock.showModal();
+      if (!lock.open) modal(lock);
     }
     const lk = lock.querySelector('.lk'), t = lk.querySelector('.lk-t'), puntos = [...lk.querySelectorAll('.dots i')], cancelar = lk.querySelector('[data-k="x"]');
     lk.classList.remove('abierto'); lk.querySelector('.dots').className = 'dots';
@@ -1661,7 +1663,9 @@ async function programarAvisos(){
   const LN = plugin('LocalNotifications'); if (!LN || DEMO) return;
   try {
     let perm = await LN.checkPermissions();
-    if (perm.display === 'prompt' || perm.display === 'prompt-with-rationale') perm = await LN.requestPermissions();
+    // El permiso se pide con la app ya a la vista: nunca encima de la animación de entrada, el PIN o la guía de bienvenida.
+    const ocupado = document.getElementById('intro') || guia.open || lock.open;
+    if ((perm.display === 'prompt' || perm.display === 'prompt-with-rationale') && !ocupado) perm = await LN.requestPermissions();
     if (perm.display !== 'granted') return;
     const pend = await LN.getPending();
     if (pend.notifications.length) await LN.cancel({notifications: pend.notifications.map(n => ({id:n.id}))});
@@ -1897,7 +1901,7 @@ function agregarDeuda(){
   S.deudas.push({id:uid(), nombre:n, tipo:'otro', color:COLORES[S.deudas.length % COLORES.length], cuota:num(guia.querySelector('#gdV').value), dia:Math.min(31, num(guia.querySelector('#gdD').value)), totalCuotas:0, pagadasAntes:0, saldo:0, notas:''});
   guardar(); return true;
 }
-function abrirGuia(desde = 0){ paso = desde; pintarGuia(); if (!guia.open) guia.showModal(); }
+function abrirGuia(desde = 0){ paso = desde; pintarGuia(); if (!guia.open) modal(guia); }
 function pintarGuia(){
   const P = PASOS[paso], n = PASOS.length, [ic, col] = P.icono ? P.icono() : [];
   guia.innerHTML = `<div class="g-wrap">
@@ -2191,10 +2195,10 @@ if (Q.get('y')) scrollTo(0, +Q.get('y'));
   else if (!DEMO && !S.config.configurado && !S.ingresos.length) abrirGuia();
   if (S.config.pin && !DEMO) await desbloquear();
   else if (conIntro) entradaApp();
+  setTimeout(programarAvisos, 800);
 })();
 if (NATIVO && !DEMO) setTimeout(() => buscarActualizacion('auto'), 2500);
 if (!DEMO && !NATIVO && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
-programarAvisos();
 </script>
 </body>
 </html>
