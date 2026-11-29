@@ -9,6 +9,14 @@
     "LocalNotifications": {
       "smallIcon": "ic_stat_finn",
       "iconColor": "#0b6e4f"
+    },
+    "SplashScreen": {
+      "launchAutoHide": false,
+      "launchShowDuration": 3000,
+      "backgroundColor": "#f2f2f7",
+      "showSpinner": false,
+      "splashFullScreen": false,
+      "splashImmersive": false
     }
   }
 }

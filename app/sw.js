@@ -1,5 +1,5 @@
 // Service worker: guarda la app para que abra sin internet.
-const CACHE = 'finn-v11';
+const CACHE = 'finn-v12';
 const BASE = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'fonts/inter-latin.woff2', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {

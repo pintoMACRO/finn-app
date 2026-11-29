@@ -10,5 +10,10 @@ public class MainActivity extends BridgeActivity {
         // Plugin propio: descarga e instala las versiones nuevas de Finn (como Ada).
         registerPlugin(ActualizadorPlugin.class);
         super.onCreate(savedInstanceState);
+        // Sin barra de desplazamiento: era la línea gris que se veía a la derecha al abrir.
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().setVerticalScrollBarEnabled(false);
+            getBridge().getWebView().setHorizontalScrollBarEnabled(false);
+        }
     }
 }

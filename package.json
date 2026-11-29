@@ -1,6 +1,6 @@
 {
   "name": "finn",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "private": true,
   "description": "Finn: ganancias del día, presupuesto y deudas (app Android hecha con Capacitor)",
   "scripts": {
@@ -15,7 +15,8 @@
     "@capacitor/filesystem": "^8.1.6",
     "@capacitor/haptics": "^8.0.2",
     "@capacitor/local-notifications": "^8.3.1",
-    "@capacitor/share": "^8.0.3"
+    "@capacitor/share": "^8.0.3",
+    "@capacitor/splash-screen": "^8.0.2"
   },
   "devDependencies": {
     "@capacitor/assets": "^4.0.0",

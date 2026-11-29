@@ -14,6 +14,10 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <title>Finn</title>
+<script>
+  // Red de seguridad: si algo falla al cargar, la pantalla de inicio de Android se quita sola a los 4 s.
+  setTimeout(function () { if (innerWidth > 0 && window.Capacitor && Capacitor.Plugins.SplashScreen) Capacitor.Plugins.SplashScreen.hide().catch(function () {}); }, 4000);
+</script>
 <style>
   :root{
     color-scheme: light dark;
@@ -237,29 +241,37 @@
   body.entra main > *{animation:subeIn .6s cubic-bezier(.2,.9,.3,1) both;animation-delay:calc(var(--n,0) * 45ms)}
   body.entra .fab-bar{animation:subeIn .6s cubic-bezier(.2,.9,.3,1) .28s both}
   body.entra nav.tabs{animation:subeIn .5s cubic-bezier(.2,.9,.3,1) .05s both}
-  /* Animación de entrada con el logo de Finn */
-  #intro{position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;
-    background:radial-gradient(120% 70% at 50% 40%, color-mix(in srgb,var(--brand) 10%,var(--bg)) 0%, var(--bg) 70%);
-    animation:introSale .5s cubic-bezier(.4,0,.2,1) 1.45s forwards}
+  /* Animación de entrada con el logo de Finn.
+     Empieza EXACTAMENTE como la pantalla de inicio de Android (círculo verde de 160 px en el centro, mismo fondo),
+     así no hay blanco ni salto: el círculo se transforma en el cuadro de Finn mientras la tarjeta salta y sube el nombre. */
+  #intro{position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:var(--bg);overflow:hidden}
+  #intro::before{content:"";position:absolute;inset:0;opacity:0;pointer-events:none;
+    background:radial-gradient(120% 70% at 50% 42%, color-mix(in srgb,var(--brand) 12%,var(--bg)) 0%, var(--bg) 70%)}
+  .in-logo{position:relative;width:116px;height:116px;flex:none;background:#0b6e4f;overflow:hidden;
+    border-radius:50%;transform:translateY(var(--dy,0px)) scale(1.3793);will-change:transform}
+  .in-logo svg{width:100%;height:100%;display:block;transform:scale(.816)}   /* mismo tamaño que la billetera del ícono de Android */
+  .in-name{display:flex;font-size:40px;line-height:48px;font-weight:700;letter-spacing:-.03em;color:var(--brand);height:48px}
+  .in-name span{display:inline-block;opacity:0}
+  .in-tag{font-size:15px;line-height:20px;height:20px;color:var(--muted);opacity:0}   /* alto fijo: el logo no se mueve al cargar la letra */
+  #intro.anda::before{animation:inFade .7s ease-out forwards}
+  #intro.anda .in-logo{animation:inMorph .7s cubic-bezier(.34,1.25,.64,1) forwards, inSube .45s cubic-bezier(.4,0,.2,1) 1.2s forwards}
+  #intro.anda .in-logo svg{animation:inMorphSvg .7s cubic-bezier(.34,1.25,.64,1) forwards}
+  @keyframes inMorph{to{transform:none;border-radius:27px}}
+  @keyframes inMorphSvg{to{transform:none}}
+  @keyframes inSube{to{transform:scale(1.12) translateY(-8px)}}
+  #intro.anda .in-card{animation:inSalta .62s cubic-bezier(.3,1.5,.6,1) .18s}
+  @keyframes inSalta{40%{transform:translateY(-46px)}}
+  .in-coin{transform-box:fill-box;transform-origin:center}
+  #intro.anda .in-coin{animation:inMoneda .5s cubic-bezier(.34,1.9,.64,1) .42s}
+  @keyframes inMoneda{55%{transform:scale(1.6)}}
+  #intro.anda .in-name span{animation:inLetra .5s cubic-bezier(.2,.9,.3,1.3) forwards;animation-delay:calc(.3s + var(--i) * 55ms)}
+  @keyframes inLetra{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+  #intro.anda .in-tag{animation:inFade .5s ease-out .62s forwards}
+  @keyframes inFade{to{opacity:1}}
+  #intro.anda{animation:introSale .45s cubic-bezier(.4,0,.2,1) 1.25s forwards}
   @keyframes introSale{to{opacity:0;visibility:hidden}}
-  .in-logo{width:116px;height:116px;filter:drop-shadow(0 14px 26px rgb(11 110 79 / .3));animation:inPop .75s cubic-bezier(.34,1.56,.64,1) both, inSube .5s cubic-bezier(.4,0,.2,1) 1.4s forwards}
-  .in-logo svg{width:100%;height:100%;display:block;overflow:visible}
-  @keyframes inPop{from{opacity:0;transform:scale(.55) rotate(-8deg)}}
-  @keyframes inSube{to{transform:scale(1.18) translateY(-10px)}}
-  .in-card{animation:inCard .6s cubic-bezier(.2,.9,.3,1.3) .3s both}
-  @keyframes inCard{from{transform:translateY(90px)}}
-  .in-wallet{transform-box:fill-box;transform-origin:center;animation:inWallet .5s cubic-bezier(.34,1.56,.64,1) .12s both}
-  @keyframes inWallet{from{transform:scaleY(.6) scaleX(.9);opacity:0}}
-  .in-f{stroke-dasharray:100;stroke-dashoffset:100;animation:inDibuja .55s cubic-bezier(.6,0,.2,1) .55s forwards}
-  @keyframes inDibuja{to{stroke-dashoffset:0}}
-  .in-clasp{animation:inFade .3s ease-out .7s both}
-  .in-coin{transform-box:fill-box;transform-origin:center;animation:inMoneda .55s cubic-bezier(.34,1.9,.64,1) .85s both}
-  @keyframes inMoneda{from{transform:scale(0)}60%{transform:scale(1.35)}}
-  @keyframes inFade{from{opacity:0}}
-  .in-name{display:flex;font-size:40px;font-weight:700;letter-spacing:-.03em;color:var(--brand)}
-  .in-name span{display:inline-block;animation:inLetra .5s cubic-bezier(.2,.9,.3,1.3) both;animation-delay:calc(.62s + var(--i) * 55ms)}
-  @keyframes inLetra{from{opacity:0;transform:translateY(16px)}}
-  .in-tag{font-size:15px;color:var(--muted);animation:inFade .5s ease-out .95s both}
+  /* Sin barra de desplazamiento (era la línea gris de la derecha) */
+  html{scrollbar-width:none} html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}
   @media (prefers-reduced-motion: reduce){ #intro{display:none} .lk.entra *, body.entra *{animation:none!important} }
   .foot .alert{color:var(--ink);font-size:15px}
   /* Guía paso a paso */
@@ -322,13 +334,12 @@
 </head>
 <body>
 <div id="intro" aria-hidden="true">
-  <div class="in-logo"><svg viewBox="0 0 512 512">
-    <rect width="512" height="512" rx="116" fill="#0b6e4f"/>
+  <div class="in-logo"><svg viewBox="0 0 512 512" aria-hidden="true">
     <g class="in-card"><g transform="rotate(-8 248 178)"><rect x="150" y="118" width="196" height="120" rx="22" fill="#cdeee0"/><rect x="166" y="150" width="120" height="14" rx="7" fill="#0b6e4f" opacity=".25"/></g></g>
-    <rect class="in-wallet" x="112" y="186" width="288" height="208" rx="40" fill="#fff"/>
-    <rect class="in-clasp" x="300" y="250" width="100" height="80" rx="26" fill="#e6f5ee"/>
+    <rect x="112" y="186" width="288" height="208" rx="40" fill="#fff"/>
+    <rect x="300" y="250" width="100" height="80" rx="26" fill="#e6f5ee"/>
     <circle class="in-coin" cx="338" cy="290" r="18" fill="#1f9e6e"/>
-    <path class="in-f" pathLength="100" d="M168 248h70M168 248v92M168 292h52" stroke="#0b6e4f" stroke-width="22" stroke-linecap="round" fill="none"/>
+    <path d="M168 248h70M168 248v92M168 292h52" stroke="#0b6e4f" stroke-width="22" stroke-linecap="round" fill="none"/>
   </svg></div>
   <div class="in-name"><span style="--i:0">F</span><span style="--i:1">i</span><span style="--i:2">n</span><span style="--i:3">n</span></div>
   <div class="in-tag">Tu plata clara, todos los días</div>
@@ -1562,13 +1573,55 @@ function entradaApp(){
   setTimeout(() => document.body.classList.remove('entra'), 1100);
 }
 /** Animación de entrada con el logo de Finn (solo al abrir la app en frío). */
+// Solo la WebView visible quita la pantalla de inicio (Android crea otra oculta, de ancho 0, que no debe tocarla).
+const ocultarSplash = ms => { if (innerWidth > 0) plugin('SplashScreen')?.hide({fadeOutDuration: ms}).catch(() => {}); };
 function introFinn(){
   const el = document.getElementById('intro');
-  if (!el) return Promise.resolve();
+  if (!el) { ocultarSplash(150); return Promise.resolve(); }
   const saltar = (DEMO && !Q.has('intro')) || matchMedia('(prefers-reduced-motion: reduce)').matches || sessionStorage.getItem('finn-intro');
-  if (saltar) { el.remove(); return Promise.resolve(); }
+  if (saltar) { el.remove(); ocultarSplash(200); return Promise.resolve(); }
+  return (async () => {
+    // La WebView visible tarda unos cuadros en tener tamaño; la oculta nunca lo tiene (y no debe tocar nada).
+    for (let i = 0; i < 90 && !innerWidth; i++) await new Promise(r => requestAnimationFrame(r));
+    if (!innerWidth) return new Promise(() => {});
+    return introVisible(el);
+  })();
+}
+function introVisible(el){
   sessionStorage.setItem('finn-intro', '1');
-  return new Promise(r => { setTimeout(r, 1400); setTimeout(() => el.remove(), 2000); });
+  // Cuando Android quita su pantalla, su círculo queda en el centro del área de la app; Finn empieza ahí mismo.
+  const alinear = () => {
+    if (!NATIVO) return;
+    const logo = el.querySelector('.in-logo');
+    const centroSinMover = logo.offsetTop + logo.offsetHeight / 2;
+    const dy = innerHeight / 2 - centroSinMover;
+    el.style.setProperty('--dy', Math.max(-80, Math.min(80, dy)).toFixed(1) + 'px');
+  };
+  alinear();
+  return new Promise(res => {
+    let listo = false;
+    const empezar = async () => {
+      if (listo) return; listo = true;
+      alinear();                                                         // ya con las letras cargadas
+      await new Promise(r => requestAnimationFrame(r));
+      // 1) Quitar la pantalla de Android: debajo está el mismo círculo, así que no se nota.
+      const SP = innerWidth > 0 ? plugin('SplashScreen') : null;
+      // (con fundido propio corto: sin él, Android pone su animación de salida y se ve un "fantasma" encima)
+      if (SP) { await SP.hide({fadeOutDuration: 120}).catch(() => {}); await espera(150); }
+      // 2) Esperar a que la WebView pinte fluido (Android no la deja dibujar mientras está su pantalla).
+      let t = performance.now(), fluidos = 0;
+      for (let i = 0; i < 60 && fluidos < 3; i++) {
+        await new Promise(r => requestAnimationFrame(r));
+        const n = performance.now(); fluidos = n - t < 34 ? fluidos + 1 : 0; t = n;
+      }
+      await espera(250);                                                 // margen: el círculo quieto es idéntico al de Android
+      // 3) Ahora sí, la animación completa sin saltos.
+      el.classList.add('anda');
+      setTimeout(res, 1300); setTimeout(() => el.remove(), 1850);
+    };
+    (document.fonts?.ready || Promise.resolve()).then(() => requestAnimationFrame(() => requestAnimationFrame(empezar)));
+    setTimeout(empezar, 900);                                            // por si las letras tardan
+  });
 }
 let oculto = 0;
 document.addEventListener('visibilitychange', () => {
