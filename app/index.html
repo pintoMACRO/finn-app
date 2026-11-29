@@ -1741,7 +1741,7 @@ const cmpVer = (a, b) => { const x = String(a).split('.').map(Number), y = Strin
 const bloqueActualizacion = () => ACT ? `<div class="alert good"><b>Nueva versión ${esc(ACT.version)} de Finn</b>Tiene mejoras nuevas y tus datos se conservan. <a href="#" class="link" data-a="ver-act">Ver novedades</a></div>` : '';
 let ultimaRevision = 0, estadoAct = 'nada';
 function filaAct(){
-  if (ACT) return `<span class="ic" style="background:var(--green)">${svg('descarga')}</span><span class="tx"><b style="color:var(--blue);font-weight:600">Actualizar a la versión ${esc(ACT.version)}</b><small>Toca para ver las novedades e instalar</small></span><span class="chip red">Nueva</span><span class="chev"></span>`;
+  if (ACT) return `<span class="ic" style="background:var(--green)">${svg('descarga')}</span><span class="tx"><b style="color:var(--blue);font-weight:600;white-space:normal">Actualizar a la versión ${esc(ACT.version)}</b><small style="white-space:normal">Toca para ver las novedades e instalar</small></span><span class="chip red">Nueva</span><span class="chev"></span>`;
   const sub = {revisando:'Buscando en GitHub…', aldia:'Estás al día ✓', error:'No pude revisar. ¿Tienes internet?'}[estadoAct] || (NATIVO ? 'Revisa si hay una versión nueva' : 'Solo en la app de Android');
   return `<span class="ic" style="background:var(--blue)">${svg('descarga')}</span><span class="tx"><b style="color:var(--blue)">Buscar actualizaciones</b><small>${sub}</small></span>`;
 }
