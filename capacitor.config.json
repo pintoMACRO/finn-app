@@ -1,0 +1,14 @@
+{
+  "appId": "co.finn.app",
+  "appName": "Finn",
+  "webDir": "app",
+  "android": {
+    "backgroundColor": "#f2f2f7"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_finn",
+      "iconColor": "#0b6e4f"
+    }
+  }
+}

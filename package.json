@@ -1,0 +1,24 @@
+{
+  "name": "finn",
+  "version": "0.1.1",
+  "private": true,
+  "description": "Finn: ganancias del día, presupuesto y deudas (app Android hecha con Capacitor)",
+  "scripts": {
+    "web": "npx -y http-server app -p 5173 -c-1",
+    "sync": "npx cap sync android",
+    "apk": "npx cap sync android && cd android && gradlew.bat assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/filesystem": "^8.1.6",
+    "@capacitor/haptics": "^8.0.2",
+    "@capacitor/local-notifications": "^8.3.1",
+    "@capacitor/share": "^8.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^8.6.3"
+  }
+}
