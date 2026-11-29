@@ -7,8 +7,9 @@ android {
         applicationId "co.finn.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 3
-        versionName "0.1.2"
+        // GitHub Actions pasa la versión con -PfinnVersionCode y -PfinnVersionName; en local se usa package.json.
+        versionCode((project.findProperty("finnVersionCode") ?: "3") as Integer)
+        versionName(project.findProperty("finnVersionName") ?: new groovy.json.JsonSlurper().parse(file("../../package.json")).version)
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,8 +17,22 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Siempre la misma llave de firma: así cada versión nueva se instala encima de la anterior sin perder datos.
+    // En GitHub Actions la llave llega por el secreto FINN_KEYSTORE_B64; en el computador se usa ~/.android/debug.keystore.
+    signingConfigs {
+        finn {
+            storeFile file(System.getenv("FINN_KEYSTORE") ?: "${System.getProperty('user.home')}/.android/debug.keystore")
+            storePassword System.getenv("FINN_KEYSTORE_PASSWORD") ?: "android"
+            keyAlias System.getenv("FINN_KEY_ALIAS") ?: "androiddebugkey"
+            keyPassword System.getenv("FINN_KEY_PASSWORD") ?: "android"
+        }
+    }
     buildTypes {
+        debug {
+            signingConfig signingConfigs.finn
+        }
         release {
+            signingConfig signingConfigs.finn
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

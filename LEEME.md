@@ -42,6 +42,16 @@ Tus datos personales no van en este repositorio: la app empieza vacía y se llen
 ## Ver la app con datos de ejemplo
 Abre `http://localhost:5173/?demo` (no toca tus datos reales). Opciones: `&tab=hoy|mes|deudas|plan`, `&abrir=ganancia|gasto`.
 
+## Versiones y actualización automática
+1. Cambias la app (`app/`) y haces `git push` a `main`.
+2. GitHub Actions (`.github/workflows/apk.yml`) construye el APK y publica una versión nueva en Releases.
+   La versión sale de `package.json`; si ya existe, usa la siguiente (0.1.3 → 0.1.4…). Las novedades son los mensajes de los commits.
+3. Finn revisa al abrirse si hay una versión más nueva: muestra un aviso en Hoy, un punto rojo en Ajustes y la pantalla "Actualización".
+   "Descargar e instalar" baja el APK; al instalarlo encima se conservan los datos.
+
+Todas las versiones se firman con la misma llave (secreto `FINN_KEYSTORE_B64` en el repositorio = `~/.android/debug.keystore` en base64).
+Si la llave cambia, Android no deja actualizar y habría que desinstalar (se pierden los datos), así que no la cambies.
+
 ## APK (Android)
 Descarga: https://github.com/pintoMACRO/finn-app/releases/latest
 

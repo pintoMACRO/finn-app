@@ -1,0 +1,90 @@
+# Cada vez que se sube un cambio de la app a main, GitHub construye el APK y publica una versión nueva.
+# Finn revisa al abrirse si hay una versión más nueva y ofrece instalarla.
+name: APK de Finn
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'android/**'
+      - 'assets/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'capacitor.config.json'
+      - 'plantilla/**'
+      - '.github/workflows/apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Calcular versión
+        id: v
+        run: |
+          base=$(node -p "require('./package.json').version")
+          IFS=. read -r ma mi pa <<< "$base"
+          v="$base"
+          # Si esa versión ya se publicó, usa la siguiente libre (0.1.2 -> 0.1.3 -> ...)
+          while git rev-parse -q --verify "refs/tags/v$v" >/dev/null; do pa=$((pa+1)); v="$ma.$mi.$pa"; done
+          prev=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "code=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
+          {
+            echo "Novedades:"
+            echo
+            if [ -n "$prev" ]; then git log --no-merges --pretty='- %s' "$prev"..HEAD; else git log -1 --pretty='- %s'; fi
+            echo
+            echo "Instalar: descarga Finn-$v.apk en el celular y ábrelo. Si ya tienes Finn, se actualiza sin perder tus datos."
+          } > "$RUNNER_TEMP/notas.md"
+          cat "$RUNNER_TEMP/notas.md"
+
+      - run: npm ci
+
+      - run: npx cap sync android
+
+      - name: Llave de firma
+        env:
+          FINN_KEYSTORE_B64: ${{ secrets.FINN_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$FINN_KEYSTORE_B64" ]; then echo "Falta el secreto FINN_KEYSTORE_B64"; exit 1; fi
+          echo "$FINN_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/finn.keystore"
+
+      - name: Construir APK
+        working-directory: android
+        env:
+          FINN_KEYSTORE: ${{ runner.temp }}/finn.keystore
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon -PfinnVersionName=${{ steps.v.outputs.version }} -PfinnVersionCode=${{ steps.v.outputs.code }}
+
+      - name: Publicar versión
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk "Finn-$V.apk"
+          gh release create "v$V" "Finn-$V.apk" plantilla/Finn-plantilla.xlsx \
+            --title "Finn $V" --notes-file "$RUNNER_TEMP/notas.md" --target "$GITHUB_SHA"
