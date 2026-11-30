@@ -9,6 +9,8 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         // Plugin propio: descarga e instala las versiones nuevas de Finn (como Ada).
         registerPlugin(ActualizadorPlugin.class);
+        // Plugin propio: tema claro / oscuro elegido en Ajustes.
+        registerPlugin(TemaPlugin.class);
         super.onCreate(savedInstanceState);
         // Sin barra de desplazamiento: era la línea gris que se veía a la derecha al abrir.
         if (getBridge() != null && getBridge().getWebView() != null) {

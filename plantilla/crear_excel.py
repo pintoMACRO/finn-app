@@ -4,7 +4,7 @@ Uso:
   python plantilla/crear_excel.py                      -> plantilla/Finno-plantilla.xlsx (vacía, con ejemplos)
   python plantilla/crear_excel.py datos.json salida.xlsx -> Excel con los datos del .json
 
-El .json opcional tiene la forma {"deudas": [[nombre, tipo, cuota, dia, total, pagadas, saldo, notas], ...]}.
+El .json opcional tiene la forma {"deudas": [[nombre, tipo, cuota, dia, total, pagadas, saldo, notas] (cuota fija, mensual), ...]}.
 """
 import json, sys
 from openpyxl import Workbook
@@ -17,6 +17,7 @@ FONDO_ENC = PatternFill('solid', fgColor=VERDE)
 LLENAR = PatternFill('solid', fgColor='FFF4D6')   # celdas por completar
 PESOS = '"$" #,##0'
 KM = '#,##0 "km"'
+FRECS = '"Quincenal,Mensual,Cada 2 meses,Cada 3 meses,Cada 6 meses,Una vez al año"'
 
 
 def hoja(wb, nombre, encabezados, anchos, filas, formatos=None, nota=None):
@@ -55,7 +56,7 @@ def crear(deudas, salida):
     lineas = [
         ('Finno · Excel para cargar tus datos', Font(bold=True, size=16, color=VERDE)),
         ('', None),
-        ('1. Llena las celdas amarillas de cada hoja (Deudas, Gastos fijos, Sobres, Mantenimientos, Moto, Ajustes).', None),
+        ('1. Llena las celdas amarillas de cada hoja (Deudas, Compras, Gastos fijos, Sobres, Mantenimientos, Moto, Ajustes).', None),
         ('2. Si no sabes un dato, déjalo vacío. Puedes completarlo después en la app.', None),
         ('3. No cambies los nombres de las hojas ni de las columnas (la fila verde).', None),
         ('4. Pasa este archivo a tu celular (WhatsApp, Drive o correo) y en Finno ve a Ajustes → Importar desde Excel.', None),
@@ -68,16 +69,35 @@ def crear(deudas, salida):
         ins.cell(i, 1, t).font = f or Font(size=12)
 
     ws = hoja(wb, 'Deudas',
-              ['Nombre', 'Tipo', 'Cuota mensual', 'Día de pago', 'Total de cuotas', 'Cuotas ya pagadas', 'Saldo', 'Notas'],
-              [22, 16, 16, 13, 16, 18, 16, 34], deudas, {'C': PESOS, 'G': PESOS},
-              'Día de pago: 1 a 31. Si no sabes el total de cuotas, escribe el saldo y Finno calcula cuántos meses faltan.')
+              ['Nombre', 'Tipo', 'Cómo se paga', 'Valor de la cuota', 'Cada cuánto', 'Día de pago', 'Próximo pago', 'Total de cuotas', 'Cuotas ya pagadas', 'Saldo', 'Notas'],
+              [22, 16, 20, 16, 16, 13, 15, 16, 18, 16, 34], [list(f[:2]) + ['Cuota fija', f[2], 'Mensual', f[3], None] + list(f[4:]) for f in deudas],
+              {'D': PESOS, 'J': PESOS, 'G': 'DD/MM/YYYY'},
+              'Cómo se paga: "Cuota fija" (banco, cooperativa, persona), "Compras juntas" (como Addi: una cuota con todo) o '
+              '"Compras aparte" (como Sistecrédito). Las compras van en la hoja Compras. Cada cuánto: Quincenal, Mensual, '
+              'Cada 2 meses, Cada 3 meses, Cada 6 meses o Una vez al año; si no es mensual, llena "Próximo pago". '
+              'Si no sabes el total de cuotas, escribe el saldo.')
     dv = DataValidation(type='list', formula1='"App de crédito,Banco,Persona,Tienda,Otro"', allow_blank=True)
     ws.add_data_validation(dv)
     dv.add('B2:B60')
+    dvf = DataValidation(type='list', formula1='"Cuota fija,Compras juntas,Compras aparte"', allow_blank=True)
+    ws.add_data_validation(dvf)
+    dvf.add('C2:C60')
+    dvc = DataValidation(type='list', formula1=FRECS, allow_blank=True)
+    ws.add_data_validation(dvc)
+    dvc.add('E2:E60')
 
-    hoja(wb, 'Gastos fijos', ['Nombre', 'Valor al mes', 'Día de pago'], [24, 16, 13],
-         [['Arriendo', None, None], ['Servicios', None, None], ['Plan celular', None, None]], {'B': PESOS},
-         'Borra las filas que no tengas. Solo se importan las que tienen valor.')
+    hoja(wb, 'Compras', ['Deuda', 'Qué compraste', 'Fecha de compra', 'Número de cuotas', 'Valor de cada cuota', 'Cuotas ya pagadas'],
+         [18, 24, 16, 17, 19, 18], [], {'C': 'DD/MM/YYYY', 'E': PESOS},
+         'Para Addi, Sistecrédito y parecidos: una fila por cada compra. "Deuda" debe llamarse igual que en la hoja Deudas. '
+         'La primera cuota se cobra el mes siguiente a la compra.')
+
+    ws = hoja(wb, 'Gastos fijos', ['Nombre', 'Valor', 'Cada cuánto', 'Día de pago', 'Próximo pago'], [24, 16, 16, 13, 15],
+         [['Arriendo', None, 'Mensual', None, None], ['Servicios', None, 'Mensual', None, None], ['Plan de celular', None, 'Mensual', None, None],
+          ['Wi-Fi / Internet', None, 'Mensual', None, None], ['Abono al banco', None, 'Mensual', None, None]], {'B': PESOS, 'E': 'DD/MM/YYYY'},
+         'Borra las filas que no tengas. Solo se importan las que tienen valor. Si no es mensual, llena "Próximo pago".')
+    dvg = DataValidation(type='list', formula1=FRECS, allow_blank=True)
+    ws.add_data_validation(dvg)
+    dvg.add('C2:C60')
 
     ws = hoja(wb, 'Sobres', ['Sobre', 'Calcular por', 'Valor'], [24, 16, 16],
               [['Gasolina', 'Día de trabajo', 20000], ['Mantenimiento moto', 'Mes', 120000],
