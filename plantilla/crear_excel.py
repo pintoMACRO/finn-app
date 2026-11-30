@@ -1,7 +1,7 @@
-"""Crea el Excel para importar datos en Finn (Ajustes → Importar desde Excel).
+"""Crea el Excel para importar datos en Finno (Ajustes → Importar desde Excel).
 
 Uso:
-  python plantilla/crear_excel.py                      -> plantilla/Finn-plantilla.xlsx (vacía, con ejemplos)
+  python plantilla/crear_excel.py                      -> plantilla/Finno-plantilla.xlsx (vacía, con ejemplos)
   python plantilla/crear_excel.py datos.json salida.xlsx -> Excel con los datos del .json
 
 El .json opcional tiene la forma {"deudas": [[nombre, tipo, cuota, dia, total, pagadas, saldo, notas], ...]}.
@@ -53,12 +53,12 @@ def crear(deudas, salida):
     ins.title = 'Instrucciones'
     ins.column_dimensions['A'].width = 100
     lineas = [
-        ('Finn · Excel para cargar tus datos', Font(bold=True, size=16, color=VERDE)),
+        ('Finno · Excel para cargar tus datos', Font(bold=True, size=16, color=VERDE)),
         ('', None),
         ('1. Llena las celdas amarillas de cada hoja (Deudas, Gastos fijos, Sobres, Mantenimientos, Moto, Ajustes).', None),
         ('2. Si no sabes un dato, déjalo vacío. Puedes completarlo después en la app.', None),
         ('3. No cambies los nombres de las hojas ni de las columnas (la fila verde).', None),
-        ('4. Pasa este archivo a tu celular (WhatsApp, Drive o correo) y en Finn ve a Ajustes → Importar desde Excel.', None),
+        ('4. Pasa este archivo a tu celular (WhatsApp, Drive o correo) y en Finno ve a Ajustes → Importar desde Excel.', None),
         ('', None),
         ('Los valores van en pesos, sin puntos (ej. 150000). Las fechas como 09/12/2026.', None),
         ('Si importas otra vez, lo que tenga el mismo nombre se actualiza y no se borra nada.', None),
@@ -70,7 +70,7 @@ def crear(deudas, salida):
     ws = hoja(wb, 'Deudas',
               ['Nombre', 'Tipo', 'Cuota mensual', 'Día de pago', 'Total de cuotas', 'Cuotas ya pagadas', 'Saldo', 'Notas'],
               [22, 16, 16, 13, 16, 18, 16, 34], deudas, {'C': PESOS, 'G': PESOS},
-              'Día de pago: 1 a 31. Si no sabes el total de cuotas, escribe el saldo y Finn calcula cuántos meses faltan.')
+              'Día de pago: 1 a 31. Si no sabes el total de cuotas, escribe el saldo y Finno calcula cuántos meses faltan.')
     dv = DataValidation(type='list', formula1='"App de crédito,Banco,Persona,Tienda,Otro"', allow_blank=True)
     ws.add_data_validation(dv)
     dv.add('B2:B60')
@@ -82,7 +82,7 @@ def crear(deudas, salida):
     ws = hoja(wb, 'Sobres', ['Sobre', 'Calcular por', 'Valor'], [24, 16, 16],
               [['Gasolina', 'Día de trabajo', 20000], ['Mantenimiento moto', 'Mes', 120000],
                ['Ahorro', 'Mes', 200000], ['Casa y comida', 'Mes', None]], {'C': PESOS},
-              'Calcular por: Día de trabajo, Semana, Quincena o Mes. Escribe lo que gastas en ese periodo; Finn lo pasa a mes. Puedes agregar sobres nuevos.')
+              'Calcular por: Día de trabajo, Semana, Quincena o Mes. Escribe lo que gastas en ese periodo; Finno lo pasa a mes. Puedes agregar sobres nuevos.')
     dv2 = DataValidation(type='list', formula1='"Día de trabajo,Semana,Quincena,Mes"', allow_blank=True)
     ws.add_data_validation(dv2)
     dv2.add('B2:B40')
@@ -99,12 +99,22 @@ def crear(deudas, salida):
 
     hoja(wb, 'Ajustes', ['Dato', 'Valor'], [26, 26],
          [['Días que trabajas', 'L, M, X, J, V, S'], ['Meta de ahorro', 'Fondo de emergencia'],
-          ['Quiero juntar', None], ['Ya tengo ahorrado', None], ['Tengo moto', 'Sí']], {'B': '@'},
-         'Días: L M X J V S D, separados por coma. "Tengo moto": No quita todo lo de la moto.')
-    wb['Ajustes']['B4'].number_format = wb['Ajustes']['B5'].number_format = PESOS
+          ['Quiero juntar', None], ['Ya tengo ahorrado', None], ['Tengo moto', 'Sí'],
+          ['Tipo de ingreso', 'Por día'], ['Ganancia por día', None], ['Frecuencia de pago', 'Quincenal'],
+          ['Valor de cada pago', None], ['Días de pago', '15 y 30']], {'B': '@'},
+         'Días: L M X J V S D, separados por coma. "Tengo moto": No quita todo lo de la moto. '
+         '"Tipo de ingreso": Por día (InDriver, ventas) o Salario. Con salario llena frecuencia, valor de cada pago y días de pago.')
+    for c in ('B4', 'B5', 'B8', 'B10'):
+        wb['Ajustes'][c].number_format = PESOS
     dv3 = DataValidation(type='list', formula1='"Sí,No"', allow_blank=True)
     wb['Ajustes'].add_data_validation(dv3)
     dv3.add('B6')
+    dv4 = DataValidation(type='list', formula1='"Por día,Salario"', allow_blank=True)
+    wb['Ajustes'].add_data_validation(dv4)
+    dv4.add('B7')
+    dv5 = DataValidation(type='list', formula1='"Quincenal,Mensual"', allow_blank=True)
+    wb['Ajustes'].add_data_validation(dv5)
+    dv5.add('B9')
     wb.save(salida)
     print('Creado:', salida)
 
@@ -115,4 +125,4 @@ if __name__ == '__main__':
         crear(datos['deudas'], sys.argv[2])
     else:
         crear([['Ejemplo: Addi', 'App de crédito', None, None, None, None, None, 'Borra esta fila y pon las tuyas']],
-              'plantilla/Finn-plantilla.xlsx')
+              'plantilla/Finno-plantilla.xlsx')

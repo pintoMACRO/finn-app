@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Finn</string>
-    <string name="title_activity_main">Finn</string>
+    <string name="app_name">Finno</string>
+    <string name="title_activity_main">Finno</string>
     <string name="package_name">co.finn.app</string>
     <string name="custom_url_scheme">co.finn.app</string>
 </resources>

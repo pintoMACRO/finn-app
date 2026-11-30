@@ -1,8 +1,8 @@
 {
   "name": "finn",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
-  "description": "Finn: ganancias del día, presupuesto y deudas (app Android hecha con Capacitor)",
+  "description": "Finno: ganancias del día, presupuesto y deudas (app Android hecha con Capacitor)",
   "scripts": {
     "web": "npx -y http-server app -p 5173 -c-1",
     "sync": "npx cap sync android",

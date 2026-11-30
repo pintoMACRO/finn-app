@@ -21,7 +21,7 @@ import java.net.URL;
 import java.security.MessageDigest;
 
 /**
- * Actualiza Finn igual que Ada: descarga el APK dentro de la app (con progreso),
+ * Actualiza Finno igual que Ada: descarga el APK dentro de la app (con progreso),
  * revisa su huella SHA-256 y abre el instalador de Android solo.
  * Si la huella no coincide, no se instala: así nadie puede colar un archivo alterado.
  */
@@ -51,7 +51,7 @@ public class ActualizadorPlugin extends Plugin {
         if (sha.length() != 64) { call.reject("La versión no trae huella SHA-256; no se instala.", "SIN_SHA"); return; }
         if (!permitido()) {
             abrirAjustesPermiso();
-            call.reject("Permite a Finn «instalar apps desconocidas» y vuelve a tocar Actualizar.", "PERMISO");
+            call.reject("Permite a Finno «instalar apps desconocidas» y vuelve a tocar Actualizar.", "PERMISO");
             return;
         }
         if (descargando) { call.reject("Ya se está descargando la actualización.", "OCUPADO"); return; }

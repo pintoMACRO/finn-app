@@ -1,6 +1,6 @@
 # Cada vez que se sube un cambio de la app a main, GitHub construye el APK y publica una versión nueva.
-# Finn revisa al abrirse si hay una versión más nueva y ofrece instalarla.
-name: APK de Finn
+# Finno revisa al abrirse si hay una versión más nueva y ofrece instalarla.
+name: APK de Finno
 
 on:
   push:
@@ -57,7 +57,7 @@ jobs:
             echo
             if [ -n "$prev" ]; then git log --no-merges --pretty='- %s' "$prev"..HEAD; else git log -1 --pretty='- %s'; fi
             echo
-            echo "Instalar: descarga Finn-$v.apk en el celular y ábrelo. Si ya tienes Finn, se actualiza sin perder tus datos."
+            echo "Instalar: descarga Finno-$v.apk en el celular y ábrelo. Si ya tienes Finno, se actualiza sin perder tus datos."
           } > "$RUNNER_TEMP/notas.md"
           cat "$RUNNER_TEMP/notas.md"
 
@@ -92,8 +92,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           V: ${{ steps.v.outputs.version }}
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk "Finn-$V.apk"
-          # Huella para que Finn verifique la descarga antes de instalar (igual que Ada)
-          { echo; echo "sha256-apk: $(sha256sum "Finn-$V.apk" | cut -d' ' -f1)"; } >> "$RUNNER_TEMP/notas.md"
-          gh release create "v$V" "Finn-$V.apk" plantilla/Finn-plantilla.xlsx \
-            --title "Finn $V" --notes-file "$RUNNER_TEMP/notas.md" --target "$GITHUB_SHA"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "Finno-$V.apk"
+          # Huella para que Finno verifique la descarga antes de instalar (igual que Ada)
+          { echo; echo "sha256-apk: $(sha256sum "Finno-$V.apk" | cut -d' ' -f1)"; } >> "$RUNNER_TEMP/notas.md"
+          gh release create "v$V" "Finno-$V.apk" plantilla/Finno-plantilla.xlsx \
+            --title "Finno $V" --notes-file "$RUNNER_TEMP/notas.md" --target "$GITHUB_SHA"

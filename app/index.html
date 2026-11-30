@@ -9,11 +9,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Finn">
+<meta name="apple-mobile-web-app-title" content="Finno">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
-<title>Finn</title>
+<title>Finno</title>
 <script>
   // Red de seguridad: si algo falla al cargar, la pantalla de inicio de Android se quita sola a los 4 s.
   setTimeout(function () { if (innerWidth > 0 && window.Capacitor && Capacitor.Plugins.SplashScreen) Capacitor.Plugins.SplashScreen.hide().catch(function () {}); }, 4000);
@@ -107,6 +107,7 @@
 
   .check{width:26px;height:26px;border-radius:50%;border:2px solid var(--sep);flex:none;display:grid;place-items:center;color:#fff;font-size:15px;font-weight:700}
   .check.on{background:var(--green);border-color:var(--green)}
+  .check.auto{background:var(--muted);border-color:var(--muted);opacity:.55}
   .chip{display:inline-block;font-size:12px;font-weight:600;border-radius:6px;padding:2px 7px}
   .chip.red{background:color-mix(in srgb,var(--red) 15%,transparent);color:var(--red)}
   .chip.orange{background:color-mix(in srgb,var(--orange) 15%,transparent);color:var(--orange)}
@@ -241,9 +242,9 @@
   body.entra main > *{animation:subeIn .6s cubic-bezier(.2,.9,.3,1) both;animation-delay:calc(var(--n,0) * 45ms)}
   body.entra .fab-bar{animation:subeIn .6s cubic-bezier(.2,.9,.3,1) .28s both}
   body.entra nav.tabs{animation:subeIn .5s cubic-bezier(.2,.9,.3,1) .05s both}
-  /* Animación de entrada con el logo de Finn.
+  /* Animación de entrada con el logo de Finno.
      Empieza EXACTAMENTE como la pantalla de inicio de Android (círculo verde de 160 px en el centro, mismo fondo),
-     así no hay blanco ni salto: el círculo se transforma en el cuadro de Finn mientras la tarjeta salta y sube el nombre. */
+     así no hay blanco ni salto: el círculo se transforma en el cuadro de Finno mientras la tarjeta salta y sube el nombre. */
   #intro{position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:var(--bg);overflow:hidden}
   #intro::before{content:"";position:absolute;inset:0;opacity:0;pointer-events:none;
     background:radial-gradient(120% 70% at 50% 42%, color-mix(in srgb,var(--brand) 12%,var(--bg)) 0%, var(--bg) 70%)}
@@ -320,7 +321,7 @@
   .fab:active{transform:scale(.94)}
   .fab svg{width:22px;height:22px;flex:none}
   .fab.in{background:var(--green)} .fab.out{background:var(--red)} .fab.add{background:var(--brand)}
-  .fab-bar.dos .fab{flex:1;max-width:240px}
+  .fab-bar.dos .fab{flex:1;max-width:240px;padding:0 14px;white-space:nowrap}
   body.sheet-open .fab-bar{opacity:0;transform:translateY(20px);pointer-events:none}
   body.sheet-open .fab-bar .fab{pointer-events:none}
   .kv .kvb{background:var(--card);border-radius:12px;padding:12px;text-align:left;width:100%}
@@ -349,7 +350,7 @@
     <circle class="in-coin" cx="338" cy="290" r="18" fill="#1f9e6e"/>
     <path d="M168 248h70M168 248v92M168 292h52" stroke="#0b6e4f" stroke-width="22" stroke-linecap="round" fill="none"/>
   </svg></div>
-  <div class="in-name"><span style="--i:0">F</span><span style="--i:1">i</span><span style="--i:2">n</span><span style="--i:3">n</span></div>
+  <div class="in-name"><span style="--i:0">F</span><span style="--i:1">i</span><span style="--i:2">n</span><span style="--i:3">n</span><span style="--i:4">o</span></div>
   <div class="in-tag">Tu plata clara, todos los días</div>
 </div>
 <main id="app"></main>
@@ -366,7 +367,7 @@
 <dialog id="sheet" closedby="any" aria-labelledby="sheetTitle"></dialog>
 <dialog id="alerta" class="ios" aria-labelledby="alT"></dialog>
 <dialog id="lock" aria-label="Bloqueo"></dialog>
-<dialog id="guia" aria-label="Configuración de Finn"></dialog>
+<dialog id="guia" aria-label="Configuración de Finno"></dialog>
 <div class="toast" id="toast" role="status"></div>
 
 <script>
@@ -442,6 +443,10 @@ function completar(d){
   d.fijos ||= []; d.cierres ||= []; d.moto ||= motoBase();
   d.metaAhorro ||= {nombre:'Fondo de emergencia', objetivo:0, inicial:0};
   d.ingresos ||= []; d.gastos ||= []; d.pagos ||= []; d.deudas ||= [];
+  // Desde 0.3.0: lo que ya estaba anotado se da por pagado hasta hoy (la cuenta sigue en la próxima fecha).
+  const n = new Date(), hoyIso = `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`;
+  d.deudas.forEach(x => { x.desde ||= hoyIso; }); d.fijos.forEach(x => { x.desde ||= hoyIso; });
+  d.config.ingreso ||= {tipo:'diario'};
   return d;
 }
 
@@ -560,23 +565,93 @@ function vencimientoMes(d, ref = hoy()){
   return new Date(ref.getFullYear(), ref.getMonth(), Math.min(d.dia, ult));
 }
 const pagadoEsteMes = d => pagosDe(d.id).some(p => p.fecha.startsWith(MES()) && !p.abono);
+/** Días de calendario de a hasta b (sin líos de horas ni cambios de hora). */
+const diasEntre = (a, b) => Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 864e5);
+/** Si la fecha de pago de este mes ya había pasado cuando la configuraste, esa cuota se da por pagada:
+    la cuenta empieza en la próxima fecha. Sirve para deudas y gastos fijos (campo "desde"). */
+function alDiaPorConfig(x, ref = hoy()){
+  const v = vencimientoMes(x, ref);
+  return !!(v && x.desde && iso(v) < x.desde);
+}
+const cubiertaEsteMes = d => pagadoEsteMes(d) || alDiaPorConfig(d);
+/** Próxima fecha que toca pagar: la de este mes, o la del mes siguiente si este mes ya está cubierto. */
+function proximoPago(x, cubierta){
+  const h = hoy(); if (!vencimientoMes(x)) return null;
+  return cubierta ? vencimientoMes(x, new Date(h.getFullYear(), h.getMonth()+1, 1)) : vencimientoMes(x);
+}
+/** Chip con los días que faltan para pagar (o los que lleva vencida). g = 'a' (deuda) u 'o' (gasto fijo). */
+function chipVence(v, g = 'a'){
+  const dias = diasEntre(hoy(), v);
+  if (dias < 0) return {t:`Vencid${g} hace ${-dias} día${dias===-1?'':'s'}`, c:'red'};
+  if (dias === 0) return {t:'Vence hoy', c:'red'};
+  if (dias === 1) return {t:'Vence mañana', c:'orange'};
+  if (dias <= 5) return {t:`Vence en ${dias} días`, c:'orange'};
+  return {t:`En ${dias} días · ${fechaCorta(v)}`, c:'gray', f:1};
+}
 function fechaFin(d){
   const r = cuotasRestantes(d); if (r === null) return null; if (r === 0) return 'Pagada';
-  const off = pagadoEsteMes(d) ? 1 : 0;
+  const off = cubiertaEsteMes(d) ? 1 : 0;
   return mesTxt(new Date(hoy().getFullYear(), hoy().getMonth() + off + r - 1, 1));
 }
 function estado(d){
   if (terminada(d)) return {t:'Pagada', c:'green'};
-  if (pagadoEsteMes(d)) return {t:'Pagada este mes', c:'green'};
-  const v = vencimientoMes(d); if (!v) return {t:'Sin día de pago', c:'gray'};
-  const dias = Math.round((v - hoy())/864e5);
-  if (dias < 0) return {t:`Vencida hace ${-dias} d`, c:'red'};
-  if (dias === 0) return {t:'Vence hoy', c:'red'};
-  if (dias <= 5) return {t:`Vence en ${dias} d`, c:'orange'};
-  return {t:`Vence el ${fechaCorta(v)}`, c:'gray'};
+  const v = proximoPago(d, cubiertaEsteMes(d));
+  if (pagadoEsteMes(d)) return {t: v ? `Pagada · sigue el ${fechaCorta(v)}` : 'Pagada este mes', c:'green', f:!!v};
+  if (!v) return {t:'Sin día de pago', c:'gray'};
+  if (alDiaPorConfig(d)) return {t:`Al día · sigue el ${fechaCorta(v)}`, c:'green', f:1};
+  return chipVence(v, 'a');
 }
 const activas = () => S.deudas.filter(d => !terminada(d));
-const deudasDelMes = () => S.deudas.filter(d => !terminada(d) || pagadoEsteMes(d));
+/** Cuotas que cuentan este mes (las que estaban al día al configurarlas no suman). */
+const deudasDelMes = () => S.deudas.filter(d => pagadoEsteMes(d) || (!terminada(d) && !alDiaPorConfig(d)));
+
+/* ---------- Salario (quincenal o mensual) ---------- */
+const ING = () => S.config.ingreso || {tipo:'diario'};
+const ES_SALARIO = () => ING().tipo === 'salario';
+const diasDePago = () => { const c = ING(), d = c.dias || []; return c.frecuencia === 'mensual' ? [d[0] || 30] : [d[0] || 15, d[1] || 30]; };
+/** Fechas de pago del salario en el mes de ref (si el día no existe, el último del mes). */
+function fechasPago(ref = hoy()){
+  const t = [...new Set(diasDePago().map(d => vencimientoMes({dia:d}, ref).getTime()))].sort((a,b)=>a-b);
+  return t.map(x => new Date(x));
+}
+const salarioMes = (ref = hoy()) => ES_SALARIO() ? (ING().monto || 0) * fechasPago(ref).length : 0;
+/** ¿Ya anotó el pago de esa fecha? (cuenta si lo anotó hasta 5 días antes, por si pagan adelantado). */
+const salarioRecibido = f => S.ingresos.some(i => i.salario && i.fecha >= iso(new Date(f.getFullYear(), f.getMonth(), f.getDate() - 5)) && i.fecha <= iso(new Date(f.getFullYear(), f.getMonth(), f.getDate() + 10)));
+/** Pagos de antes de configurar el salario: no se piden ni se marcan como "sin anotar". */
+const antesDelSalario = f => !!ING().desde && iso(f) < ING().desde;
+/** Último día de pago que ya llegó (hoy incluido). */
+function ultimoPagoSalario(){
+  const h = hoy();
+  for (let m = 0; m > -2; m--){ const l = fechasPago(new Date(h.getFullYear(), h.getMonth()+m, 1)).filter(x => x <= h).at(-1); if (l) return l; }
+  return null;
+}
+/** Próximo día de pago (si hoy es día de pago y ya lo anotaste, el siguiente). */
+function proximoPagoSalario(){
+  const h = hoy();
+  for (let m = 0; m < 3; m++){
+    const f = fechasPago(new Date(h.getFullYear(), h.getMonth()+m, 1)).find(x => x > h || (x.getTime() === h.getTime() && !salarioRecibido(x)));
+    if (f) return f;
+  }
+  return null;
+}
+/** Pago de salario que ya llegó (hace máximo 10 días) y no se ha anotado. */
+function salarioPendiente(){
+  if (!ES_SALARIO() || !ING().monto) return null;
+  const u = ultimoPagoSalario(); return u && diasEntre(u, hoy()) <= 10 && !salarioRecibido(u) && !antesDelSalario(u) ? u : null;
+}
+/** Cuotas y gastos fijos que toca pagar desde hoy hasta la fecha fin (incluye lo vencido sin pagar). */
+function porPagarHasta(fin){
+  const h = hoy(), sig = new Date(h.getFullYear(), h.getMonth()+1, 1);
+  const cuenta = (lista, cubierto, valor) => lista.reduce((a, x) => {
+    const v = vencimientoMes(x); if (!v) return a;
+    let t = 0; if (!cubierto(x) && v <= fin) t += valor(x);
+    const v2 = vencimientoMes(x, sig); if (v2 <= fin) t += valor(x);
+    return a + t; }, 0);
+  return cuenta(activas(), cubiertaEsteMes, d => d.cuota || 0) + cuenta(S.fijos, fijoCubierto, f => f.monto || 0);
+}
+const textoIngreso = () => { const c = ING();
+  if (c.tipo !== 'salario') return S.config.ingresoDia ? `Gano por día · unos ${$(S.config.ingresoDia)}` : 'Gano por día';
+  return `Salario ${c.frecuencia === 'mensual' ? 'mensual' : 'quincenal'} · ${$(c.monto)} ${c.frecuencia === 'mensual' ? 'el día '+diasDePago()[0] : 'los días '+diasDePago().join(' y ')}`; };
 
 /* ---------- Presupuesto ---------- */
 function diasLaborables(desde, hasta){   // inclusive
@@ -597,7 +672,7 @@ function factorPeriodo(modo){
   return 1;
 }
 function metaSobre(s){
-  if (s.id === 'fijos') return S.fijos.reduce((a,f)=>a+f.monto,0);
+  if (s.id === 'fijos') return fijosDelMes().reduce((a,f)=>a+f.monto,0);
   if (s.modo === 'auto') return deudasDelMes().reduce((a,d)=>a+(d.cuota||0),0);
   return Math.round((s.monto || 0) * factorPeriodo(s.modo));
 }
@@ -668,7 +743,7 @@ function vistaHoy(){
     ...S.gastos.filter(g=>g.fecha===HOY()).map(g=>({...g, tipo:'out'})),
     ...S.pagos.filter(g=>g.fecha===HOY()).map(g=>({...g, tipo:'pago'})),
   ];
-  const urgentes = activas().filter(d => !pagadoEsteMes(d) && vencimientoMes(d) && (vencimientoMes(d)-h)/864e5 <= 3);
+  const urgentes = activas().filter(d => !cubiertaEsteMes(d) && vencimientoMes(d) && diasEntre(h, vencimientoMes(d)) <= 3);
   const trabajaHoy = S.config.diasTrabajo.includes(h.getDay());
 
   let ritmo;
@@ -678,15 +753,37 @@ function vistaHoy(){
   else if (M.proyeccion >= M.T) ritmo = `<div class="alert good"><b>✅ Vas bien</b>A tu ritmo (${$(M.promedio)} por día) cerrarías el mes con unos ${$(M.proyeccion - M.T)} de sobra.</div>`;
   else ritmo = `<div class="alert bad"><b>⚠️ A este ritmo te faltarían ${$(M.T - M.proyeccion)}</b>Promedias ${$(M.promedio)} por día y necesitas ${$(M.metaDia)} cada día que queda (${M.restantes}). Revisa si puedes trabajar un rato más o bajar algún sobre.</div>`;
 
+  // Con salario: no hay meta por día; lo que importa es el próximo pago y cuánto queda hasta ese día.
+  const sal = ES_SALARIO(), prox = sal ? proximoPagoSalario() : null, pend = salarioPendiente();
+  let heroTop, bloqueSalario = '';
+  if (sal){
+    const esperado = salarioMes(), dp = prox ? diasEntre(h, prox) : 0;
+    if (!M.T) { /* sigue el aviso de configurar el presupuesto */ }
+    else if (esperado >= M.T) ritmo = `<div class="alert good"><b>✅ Tu salario cubre el mes</b>Con ${$(esperado)} al mes te sobran ${$(esperado - M.T)} después de llenar los sobres. Buena idea: súmalo al ahorro o abona a una deuda.</div>`;
+    else ritmo = `<div class="alert bad"><b>⚠️ Tu salario no alcanza por ${$(M.T - esperado)}</b>Necesitas ${$(M.T)} al mes y recibes ${$(esperado)}. Baja algún sobre en Presupuesto o anota ingresos extra con “Me pagaron”.</div>`;
+    const pp = prox ? porPagarHasta(prox) : 0, queda = Math.max(0, M.efectivo - pp), diasQ = Math.max(1, dp);
+    heroTop = `<div><small>Próximo pago</small><div class="big" style="margin-bottom:4px">${prox ? (dp === 0 ? 'Hoy' : fechaCorta(prox)) : '—'}</div>
+        <small>${prox ? (dp === 0 ? 'Hoy es día de pago' : dp === 1 ? 'Mañana' : `En ${dp} días`) + ' · ' + $(ING().monto) : 'Pon tus días de pago en Ajustes'}</small></div>`;
+    bloqueSalario = `${pend ? `<div class="alert good"><b>💵 ¿Ya te pagaron?</b>Tu pago del ${fechaCorta(pend)} (${$(ING().monto)}) aún no está anotado.
+        <a href="#" class="link" data-a="salario-ok">Sí, anotar ${$(ING().monto)}</a> · <a href="#" class="link" data-act="ganancia">Fue otro valor</a></div>` : ''}
+      ${prox ? `<h2>Hasta el ${dp === 0 ? 'próximo pago' : fechaCorta(prox)}</h2>
+      <div class="group">
+        <div class="cell">${icoTxt('doc','#5856d6')}<span class="tx"><b>Por pagar</b><small>Cuotas y gastos fijos que vencen antes</small></span><span class="val"><b>${$(pp)}</b></span></div>
+        <div class="cell">${icoTxt('billete','#34c759')}<span class="tx"><b>Para el día a día</b><small>≈ ${$(queda / diasQ)} por día</small></span><span class="val"><b class="${queda > 0 ? 'ok' : 'danger'}">${$(queda)}</b></span></div>
+      </div>
+      <p class="foot">“Para el día a día” es lo que tienes este mes (recibido menos gastado) menos lo que falta pagar antes del próximo pago.</p>` : ''}`;
+  }
+
   return `
   <div class="top"><span></span><button class="act" data-act="ajustes">Ajustes</button></div>
   <p class="eyebrow">${SEMANA[h.getDay()]} ${h.getDate()} de ${MESES[h.getMonth()]}</p>
   <h1>Hoy</h1>
   <section class="hero">
     <div class="hero-top">
-      <div><small>Ganado hoy</small><div class="big" style="margin-bottom:4px">${$(M.Ihoy)}</div>
-        <small>${!trabajaHoy ? 'Hoy es día de descanso 😌' : M.metaHoy ? `Meta de hoy: <b style="opacity:1">${$(M.metaHoy)}</b>` : 'Meta del mes cumplida'}</small></div>
-      <div class="bigring" style="--p:${p}" role="img" aria-label="${Math.round(p)} % de la meta de hoy"><span>${Math.round(p)}%</span></div>
+      ${sal ? heroTop : `<div><small>Ganado hoy</small><div class="big" style="margin-bottom:4px">${$(M.Ihoy)}</div>
+        <small>${!trabajaHoy ? 'Hoy es día de descanso 😌' : M.metaHoy ? `Meta de hoy: <b style="opacity:1">${$(M.metaHoy)}</b>` : 'Meta del mes cumplida'}</small></div>`}
+      ${sal ? `<div class="bigring" style="--p:${pct(M.I, M.T)}" role="img" aria-label="${Math.round(pct(M.I, M.T))} % del mes cubierto"><span>${Math.round(pct(M.I, M.T))}%</span></div>`
+        : `<div class="bigring" style="--p:${p}" role="img" aria-label="${Math.round(p)} % de la meta de hoy"><span>${Math.round(p)}%</span></div>`}
     </div>
   </section>
 
@@ -694,27 +791,28 @@ function vistaHoy(){
   ${bloqueActualizacion()}
   ${bloqueBienvenida()}
   ${bloqueRecordatorios()}
+  ${bloqueSalario}
 
   ${M.Ihoy ? `<h2>Aparta de lo de hoy</h2>
   <div class="group">${M.repartoHoy.filter(r=>r.monto>0).map(r=>`<div class="cell">${icoSobre(r.s)}<span class="tx"><b>${esc(r.s.nombre)}</b></span><span class="val"><b>${$(r.monto)}</b></span></div>`).join('')}
     ${M.libreHoy>0 ? `<div class="cell">${icoTxt('estrella','#34c759')}<span class="tx"><b>Libre</b><small>Ya cubriste el mes</small></span><span class="val"><b class="ok">${$(M.libreHoy)}</b></span></div>` : ''}
   </div>
-  <p class="foot">Finn reparte lo que ganas según el tamaño de cada sobre. Si puedes, pasa el ahorro a otra cuenta el mismo día.</p>` : ''}
+  <p class="foot">Finno reparte lo que ganas según el tamaño de cada sobre. Si puedes, pasa el ahorro a otra cuenta el mismo día.</p>` : ''}
 
   <h2>Este mes</h2>
   <div class="kv" style="margin-top:0">
-    <div><small>Ganado</small><b class="ok">${$(M.I)}</b><div class="pbar"><i style="width:${pct(M.I,M.T)}%"></i></div></div>
+    <div><small>${sal ? 'Recibido' : 'Ganado'}</small><b class="ok">${$(M.I)}</b><div class="pbar"><i style="width:${pct(M.I,M.T)}%"></i></div></div>
     <button class="kvb" data-a="presupuesto"><small>Necesitas en el mes</small><b>${$(M.T)}</b><small>${$(Math.max(0,M.T-M.I))} faltan · <span class="link">Editar</span></small></button>
   </div>
   ${ritmo}
 
   <h2>Movimientos de hoy</h2>
   ${movs.length ? `<div class="group">${movs.map(m=>{
-    if (m.tipo==='in') return `<div class="cell">${icoTxt('billete','#34c759')}<span class="tx"><b>Ganancia</b><small>${[m.viajes?m.viajes+' viajes':'', m.horas?m.horas+' h':'', esc(m.nota)].filter(Boolean).join(' · ')}</small></span><span class="val"><b class="ok">+${$(m.monto)}</b></span><button class="danger" data-borraring="${m.id}" aria-label="Borrar" style="font-size:20px;padding-left:6px">×</button></div>`;
+    if (m.tipo==='in') return `<div class="cell">${icoTxt('billete','#34c759')}<span class="tx"><b>${m.salario ? 'Pago de salario' : sal ? 'Ingreso extra' : 'Ganancia'}</b><small>${[m.viajes?m.viajes+' viajes':'', m.horas?m.horas+' h':'', esc(m.nota)].filter(Boolean).join(' · ')}</small></span><span class="val"><b class="ok">+${$(m.monto)}</b></span><button class="danger" data-borraring="${m.id}" aria-label="Borrar" style="font-size:20px;padding-left:6px">×</button></div>`;
     if (m.tipo==='pago'){ const d=S.deudas.find(x=>x.id===m.deudaId); return `<div class="cell">${d?icono(d):''}<span class="tx"><b>Pago ${esc(d?.nombre)}</b></span><span class="val"><b>−${$(m.monto)}</b></span></div>`; }
     const s = S.sobres.find(x=>x.id===m.sobreId) || {...LIBRE, color:'#8e8e93', nombre:'Otros'};
     return `<div class="cell">${icoSobre(s)}<span class="tx"><b>${esc(s.nombre)}</b><small>${esc(m.nota)}</small></span><span class="val"><b>−${$(m.monto)}</b></span><button class="danger" data-borrargasto="${m.id}" aria-label="Borrar" style="font-size:20px;padding-left:6px">×</button></div>`;
-  }).join('')}</div>` : `<div class="group plain"><div class="cell"><span class="tx"><small style="white-space:normal">Aún no registras nada hoy. Al terminar la jornada toca el botón verde “Gané”.</small></span></div></div>`}
+  }).join('')}</div>` : `<div class="group plain"><div class="cell"><span class="tx"><small style="white-space:normal">${sal ? 'Aún no registras nada hoy. Anota tus gastos con “Gasté” y tu salario con “Me pagaron”.' : 'Aún no registras nada hoy. Al terminar la jornada toca el botón verde “Gané”.'}</small></span></div></div>`}
   ${bloqueCierre()}`;
 }
 
@@ -731,11 +829,17 @@ function vistaPresupuesto(){
     barras.push(f > h ? `<i class="fut" style="height:${lab?metaDiaria/max*100:2}%"></i>`
       : `<i class="${v?'':'off'}" style="height:${Math.max(2, v/max*100)}%" title="${d}: ${$(v)}"></i>`);
   }
+  const graficaDias = `<h2>Ganancias por día</h2>
+  <div class="group plain" style="padding:14px 16px">
+    <div class="chart">${barras.join('')}<span class="goal" style="bottom:${metaDiaria/max*100}%" title="Meta diaria"></span></div>
+    <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:6px"><span>1</span><span>${Math.round(dias/2)}</span><span>${dias}</span></div>
+  </div>
+  <p class="foot">La línea naranja es tu meta por día de trabajo: ${$(metaDiaria)}. ${M.promedio ? 'Tu promedio: '+$(M.promedio)+'.' : ''}</p>`;
   return `
   <div class="top"><span></span><button class="act plus" data-act="nuevosobre" aria-label="Agregar sobre">+</button></div>
   <h1>Presupuesto</h1>
   <section class="hero dark">
-    <small>${cap(mesTxt(h))} · ganado vs. necesario</small>
+    <small>${cap(mesTxt(h))} · ${ES_SALARIO() ? 'recibido' : 'ganado'} vs. necesario</small>
     <div class="big" style="margin-bottom:6px">${$(M.I)} <span style="font-size:20px;opacity:.6">/ ${$(M.T)}</span></div>
     <div class="meter"><i style="width:${pct(M.I,M.T)}%"></i></div>
     <div class="row" style="margin-top:12px">
@@ -744,7 +848,7 @@ function vistaPresupuesto(){
     </div>
   </section>
   <button class="btn ghost" data-a="presupuesto" style="margin-top:12px">Editar presupuesto del mes</button>
-  <p class="foot">“Te debería quedar” es lo ganado menos lo gastado: compáralo con lo que tienes en el bolsillo y en Nequi.</p>
+  <p class="foot">“Te debería quedar” es lo ${ES_SALARIO() ? 'recibido' : 'ganado'} menos lo gastado: compáralo con lo que tienes en el bolsillo y en Nequi.</p>
 
   ${!S.config.sobresRevisados ? `<div class="alert"><b>Ajusta tus sobres</b>${TIENE_MOTO() ? 'Los valores de gasolina, moto y ahorro son un ejemplo.' : 'El valor del ahorro es un ejemplo.'} Toca cada uno y pon lo que de verdad gastas. Casa y comida está en $0.</div>` : ''}
 
@@ -764,12 +868,11 @@ function vistaPresupuesto(){
 
   ${bloqueFijos()}
 
-  <h2>Ganancias por día</h2>
-  <div class="group plain" style="padding:14px 16px">
-    <div class="chart">${barras.join('')}<span class="goal" style="bottom:${metaDiaria/max*100}%" title="Meta diaria"></span></div>
-    <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:6px"><span>1</span><span>${Math.round(dias/2)}</span><span>${dias}</span></div>
-  </div>
-  <p class="foot">La línea naranja es tu meta por día de trabajo: ${$(metaDiaria)}. ${M.promedio ? 'Tu promedio: '+$(M.promedio)+'.' : ''}</p>`;
+  ${ES_SALARIO() ? `<h2>Pagos de ${MESES[h.getMonth()]}</h2>
+  <div class="group">${fechasPago().map(f => { const ok = salarioRecibido(f), d = diasEntre(h, f);
+    return `<div class="cell">${icoTxt('billete', ok ? '#34c759' : '#8e8e93')}<span class="tx"><b>${fechaCorta(f)}</b><small>${$(ING().monto)}</small></span>
+      <span class="chip ${ok ? 'green' : d < 0 && !antesDelSalario(f) ? 'orange' : 'gray'}">${ok ? 'Recibido' : antesDelSalario(f) ? 'Antes de Finno' : d < 0 ? 'Sin anotar' : d === 0 ? 'Hoy' : 'En ' + d + ' día' + (d === 1 ? '' : 's')}</span></div>`; }).join('')}</div>
+  <p class="foot">Tu salario ${esc(textoIngreso().replace(/^Salario /, ''))}. Lo cambias en Ajustes → Tu ingreso.</p>` : graficaDias}`;
 }
 
 function celdaDeuda(d){
@@ -788,9 +891,12 @@ function vistaDeudas(){
   const incompletas = S.deudas.filter(d => faltantes(d).length);
   let cuerpo;
   if (SEG === 'mes'){
-    const lista = deudasDelMes().sort((a,b)=>(vencimientoMes(a)||9e15)-(vencimientoMes(b)||9e15));
-    const total = lista.reduce((a,d)=>a+(d.cuota||0),0);
-    const pag = lista.filter(pagadoEsteMes).reduce((a,d)=>a+(d.cuota||0),0);
+    const delMes = deudasDelMes();
+    // También se muestran las que quedaron al día al configurarlas (sin sumar a "Pendiente").
+    const lista = [...delMes, ...activas().filter(d => !delMes.includes(d))]
+      .sort((a,b)=>(proximoPago(a, cubiertaEsteMes(a))||9e15)-(proximoPago(b, cubiertaEsteMes(b))||9e15));
+    const total = delMes.reduce((a,d)=>a+(d.cuota||0),0);
+    const pag = delMes.filter(pagadoEsteMes).reduce((a,d)=>a+(d.cuota||0),0);
     cuerpo = `
     <div class="kv" style="margin-top:0">
       <div><small>Pagado en ${MESES[hoy().getMonth()]}</small><b class="ok">${$(pag)}</b></div>
@@ -798,13 +904,13 @@ function vistaDeudas(){
     </div>
     <h2>Marca lo que ya pagaste</h2>
     ${lista.length ? `<div class="group">${lista.map(d=>{
-      const on = pagadoEsteMes(d), e = estado(d);
+      const on = pagadoEsteMes(d), auto = !on && alDiaPorConfig(d), e = estado(d);
       return `<div class="cell">
-        <button class="check ${on?'on':''}" data-toggle="${d.id}" aria-pressed="${on}" aria-label="Marcar ${esc(d.nombre)} como pagada">${on?'✓':''}</button>
-        <button class="tx" style="text-align:left" data-ver="${d.id}"><b>${esc(d.nombre)}</b><small>${d.dia ? 'Día '+d.dia : 'Sin día de pago'} · <span class="chip ${e.c}">${e.t}</span></small></button>
+        <button class="check ${on||auto?'on':''} ${auto?'auto':''}" data-toggle="${d.id}" aria-pressed="${on||auto}" aria-label="${auto ? esc(d.nombre)+' ya está al día este mes' : 'Marcar '+esc(d.nombre)+' como pagada'}">${on||auto?'✓':''}</button>
+        <button class="tx" style="text-align:left" data-ver="${d.id}"><b>${esc(d.nombre)}</b><small>${d.dia && !e.f ? 'Día '+d.dia+' · ' : ''}<span class="chip ${e.c}">${e.t}</span></small></button>
         <button class="val" data-editar="${d.id}" aria-label="Editar la cuota de ${esc(d.nombre)}"><b>${d.cuota ? $(d.cuota) : '—'}</b><small class="link">Editar</small></button></div>`}).join('')}</div>`
     : `<div class="empty">No tienes cuotas este mes.</div>`}
-    <p class="foot">Al marcar se registra un pago por el valor de la cuota con fecha de hoy y se descuenta del sobre “Cuotas de deudas”.</p>`;
+    <p class="foot">Al marcar se registra un pago por el valor de la cuota con fecha de hoy y se descuenta del sobre “Cuotas de deudas”. El ✓ gris es una cuota que ya estaba pagada cuando la anotaste: la cuenta sigue en la próxima fecha.</p>`;
   } else if (SEG === 'plan'){
     cuerpo = planCuerpo();
   } else {
@@ -845,7 +951,7 @@ function planCuerpo(){
     const f = new Date(hoy().getFullYear(), hoy().getMonth()+i, 1);
     let t = 0;
     act.forEach(d=>{
-      const r = cuotasRestantes(d), off = pagadoEsteMes(d) ? 1 : 0;
+      const r = cuotasRestantes(d), off = cubiertaEsteMes(d) ? 1 : 0;
       if (i < off) return;
       if (r === null || (i - off) < r) t += d.cuota;
     });
@@ -873,7 +979,7 @@ function render(){
   if (TAB === 'moto' && !TIENE_MOTO()) TAB = 'hoy';
   document.querySelector('nav.tabs [data-tab="moto"]').style.display = TIENE_MOTO() ? '' : 'none';
   app.innerHTML = ({hoy:vistaHoy, mes:vistaPresupuesto, deudas:vistaDeudas, moto:vistaMoto, resumen:vistaResumen}[TAB] || vistaHoy)();
-  const fb = FABS[TAB] || [], barra = document.getElementById('fab');
+  const fb = (TAB === 'hoy' && ES_SALARIO() ? [['data-act="ganancia"', 'Me pagaron', 'in', 'mas'], FABS.hoy[1]] : FABS[TAB]) || [], barra = document.getElementById('fab');
   barra.className = 'fab-bar' + (fb.length > 1 ? ' dos' : '');
   barra.innerHTML = fb.map(([attr, txt, cls, ic]) => `<button class="fab ${cls}" ${attr}>${FAB_IC[ic]}${txt}</button>`).join('');
   const top = app.querySelector('.top'), h1 = app.querySelector('h1');
@@ -931,25 +1037,35 @@ const alFinal = el => requestAnimationFrame(() => { const n = el.value.length; t
 document.addEventListener('keydown', e => { if (conFormato(e.target) && /^(Arrow|Home|End)/.test(e.key)) alFinal(e.target); }, true);
 
 function hojaGanancia(){
+  // Con salario: "Pago de salario" o "Ingreso extra". Sin salario: la ganancia del día de siempre.
+  const sal = ES_SALARIO(), pend = salarioPendiente();
+  let tipo = sal && (pend || !salarioRecibido(ultimoPagoSalario() || hoy())) ? 'salario' : 'extra';
   abrir(`<form id="fIng">
-  <div class="sh-head"><button type="button" data-close>Cancelar</button><h3 id="sheetTitle">¿Cuánto ganaste?</h3><button class="save" type="submit">Guardar</button></div>
+  <div class="sh-head"><button type="button" data-close>Cancelar</button><h3 id="sheetTitle">${sal ? '¿Cuánto recibiste?' : '¿Cuánto ganaste?'}</h3><button class="save" type="submit">Guardar</button></div>
   <div class="sh-body">
-    <input class="amount" id="mi" name="monto" inputmode="numeric" placeholder="$ 0" autocomplete="off" aria-label="Monto ganado">
+    ${sal ? `<div class="seg" style="margin-top:14px" role="group" aria-label="Tipo de ingreso"><button type="button" data-ti="salario" aria-pressed="${tipo==='salario'}">Pago de salario</button><button type="button" data-ti="extra" aria-pressed="${tipo==='extra'}">Ingreso extra</button></div>` : ''}
+    <input class="amount" id="mi" name="monto" inputmode="numeric" placeholder="$ 0" autocomplete="off" aria-label="Monto recibido" value="${tipo==='salario' && ING().monto ? $(ING().monto) : ''}">
     <div class="quick">${[50000,80000,100000,120000,150000].map(v=>`<button type="button" data-q="${v}">${$(v)}</button>`).join('')}</div>
     <div class="group">
-      <div class="field"><label for="vi">Viajes</label><input id="vi" name="viajes" type="number" min="0" inputmode="numeric" placeholder="Opcional"></div>
-      <div class="field"><label for="ho">Horas trabajadas</label><input id="ho" name="horas" type="number" min="0" step="0.5" inputmode="decimal" placeholder="Opcional"></div>
+      ${sal ? '' : `<div class="field"><label for="vi">Viajes</label><input id="vi" name="viajes" type="number" min="0" inputmode="numeric" placeholder="Opcional"></div>
+      <div class="field"><label for="ho">Horas trabajadas</label><input id="ho" name="horas" type="number" min="0" step="0.5" inputmode="decimal" placeholder="Opcional"></div>`}
       <div class="field"><label for="fi">Fecha</label><input id="fi" name="fecha" type="date" required value="${HOY()}"></div>
-      <div class="field"><label for="ni">Nota</label><input id="ni" name="nota" placeholder="Ej. jornada mañana"></div>
+      <div class="field"><label for="ni">Nota</label><input id="ni" name="nota" placeholder="${sal ? 'Ej. prima, horas extra' : 'Ej. jornada mañana'}"></div>
     </div>
-    <p class="foot">Pon lo que te quedó después de la comisión de la app (lo que de verdad recibiste).</p>
+    <p class="foot" id="ingTx">${sal ? (tipo==='salario' ? 'Lo que te llegó a la cuenta, después de descuentos (salud, pensión).' : 'Plata de más: un trabajito, una venta, una prima.') : 'Pon lo que te quedó después de la comisión de la app (lo que de verdad recibiste).'}</p>
   </div></form>`);
-  const m = document.getElementById('mi'); moneyInput(m); m.focus();
+  const m = document.getElementById('mi'); moneyInput(m); if (!m.value) m.focus();
   sheet.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { m.value = $(+b.dataset.q) });
+  sheet.querySelectorAll('[data-ti]').forEach(b => b.onclick = () => {
+    tipo = b.dataset.ti; sheet.querySelectorAll('[data-ti]').forEach(x => x.setAttribute('aria-pressed', x === b));
+    m.value = tipo === 'salario' && ING().monto ? $(ING().monto) : '';
+    document.getElementById('ingTx').textContent = tipo === 'salario' ? 'Lo que te llegó a la cuenta, después de descuentos (salud, pensión).' : 'Plata de más: un trabajito, una venta, una prima.';
+    if (!m.value) m.focus(); });
   document.getElementById('fIng').onsubmit = e => {
     e.preventDefault(); const f = new FormData(e.target), monto = num(f.get('monto'));
     if (!monto) return m.focus();
-    S.ingresos.push({id:uid(), fecha:f.get('fecha'), ts:Date.now(), monto, viajes:num(f.get('viajes')), horas:parseFloat(f.get('horas'))||0, nota:f.get('nota').trim()});
+    S.ingresos.push({id:uid(), fecha:f.get('fecha'), ts:Date.now(), monto, viajes:num(f.get('viajes')), horas:parseFloat(f.get('horas'))||0,
+      nota:f.get('nota').trim() || (sal && tipo === 'salario' ? 'Salario' : ''), ...(sal && tipo === 'salario' ? {salario:true} : {})});
     guardar(); sheet.close(); toast(`+${$(monto)} 💪`);
   };
 }
@@ -1000,7 +1116,7 @@ function hojaSobre(id){
       <div class="field"><label for="sm">Calcular por</label><select id="sm" name="modo">${[['dia','Día de trabajo'],['semana','Semana'],['quincena','Quincena'],['mes','Mes']].map(([k,l])=>`<option value="${k}" ${s.modo===k?'selected':''}>${l}</option>`).join('')}</select></div>
       <div class="field"><label for="sv">Valor</label><input id="sv" name="monto" inputmode="numeric" value="${s.monto?$(s.monto):''}" placeholder="$ 0"></div>`}
     </div>
-    ${auto ? listaEditableAuto(s.id) : `<p class="foot">Escribe lo que gastas en ese periodo; Finn lo pasa a mes. Este mes trabajas ${diasLaborables(iniMes(), finMes())} días y tiene ${(finMes().getDate()/7).toFixed(1).replace('.',',')} semanas.</p>
+    ${auto ? listaEditableAuto(s.id) : `<p class="foot">Escribe lo que gastas en ese periodo; Finno lo pasa a mes. Este mes trabajas ${diasLaborables(iniMes(), finMes())} días y tiene ${(finMes().getDate()/7).toFixed(1).replace('.',',')} semanas.</p>
     <h2>Ícono y color</h2>
     <div class="group"><div class="colors">${Object.keys(ICONOS).map(k=>`<button type="button" data-ico="${k}" aria-pressed="${k===s.icono}" aria-label="${k}" class="ic" style="background:${s.color};display:grid;place-items:center;border-radius:8px">${svg(k)}</button>`).join('')}</div>
       <div class="colors" style="border-top:.5px solid var(--sep)">${COLORES.map(c=>`<button type="button" style="background:${c}" data-color="${c}" aria-pressed="${c===s.color}" aria-label="Color"></button>`).join('')}</div></div>
@@ -1072,13 +1188,13 @@ function hojaEditar(d){
       <div class="field"><label for="tc">Total de cuotas</label><input id="tc" name="totalCuotas" type="number" min="0" inputmode="numeric" value="${d.totalCuotas||''}" placeholder="No sé aún"></div>
       <div class="field"><label for="pa">Ya pagadas antes</label><input id="pa" name="pagadasAntes" type="number" min="0" inputmode="numeric" value="${d.pagadasAntes||''}" placeholder="0"></div>
     </div>
-    <p class="foot">Si no sabes cuántos meses faltan, déjalo vacío y escribe el saldo; Finn lo calcula.</p>
+    <p class="foot">Si no sabes cuántos meses faltan, déjalo vacío y escribe el saldo; Finno lo calcula.</p>
     <h2>Saldo</h2>
     <div class="group">
       <div class="field"><label for="s">Saldo de la deuda</label><input id="s" name="saldo" inputmode="numeric" value="${d.saldo?$(d.saldo):''}" placeholder="No sé aún"></div>
       <div class="field"><textarea name="notas" aria-label="Notas" placeholder="Notas (ej. número de crédito, a quién transferir)">${esc(d.notas)}</textarea></div>
     </div>
-    <p class="foot">El saldo es lo que debías cuando empezaste a usar Finn. Los pagos que registres se descuentan solos.</p>
+    <p class="foot">El saldo es lo que debías cuando empezaste a usar Finno. Los pagos que registres se descuentan solos.</p>
     ${nueva ? '' : `<button type="button" class="btn red" data-borrar="${d.id}">Eliminar deuda</button>`}
   </div></form>`);
   let color = d.color;
@@ -1089,6 +1205,8 @@ function hojaEditar(d){
   document.getElementById('fDeuda').onsubmit = e => {
     e.preventDefault();
     const f = new FormData(e.target);
+    // Al crearla o cambiarle el día de pago, se da por pagada hasta hoy: la cuenta sigue en la próxima fecha.
+    if (nueva || Math.min(31, num(f.get('dia'))) !== (d.dia||0)) d.desde = HOY();
     Object.assign(d, {
       nombre: f.get('nombre').trim(), tipo: f.get('tipo'), color, notas: f.get('notas').trim(),
       cuota: num(f.get('cuota')), saldo: num(f.get('saldo')),
@@ -1128,28 +1246,92 @@ function hojaPago(d){
   };
 }
 
+/* ---------- Tu ingreso: por día o salario (lo usan la guía y Ajustes) ---------- */
+function formIngresoHtml(){
+  const c = ING(), sal = c.tipo === 'salario', fr = c.frecuencia || 'quincenal', d = c.dias || [];
+  const ver = b => b ? '' : 'display:none';
+  return `<div class="seg" role="group" aria-label="Cómo recibes tu plata" style="margin-top:6px"><button type="button" data-ti="diario" aria-pressed="${!sal}">Gano por día</button><button type="button" data-ti="salario" aria-pressed="${sal}">Tengo salario</button></div>
+  <div id="iDia" style="${ver(!sal)}">
+    <input class="amount" id="iM" inputmode="numeric" autocomplete="off" placeholder="$ 0" aria-label="Ganancia en un día normal" value="${S.config.ingresoDia ? $(S.config.ingresoDia) : ''}">
+    <p class="g-eq" id="iEqD"></p>
+    <div class="quick">${[60000, 80000, 100000, 120000, 150000].map(v => `<button type="button" data-qi="${v}">${$(v)}</button>`).join('')}</div>
+  </div>
+  <div id="iSal" style="${ver(sal)}">
+    <div class="seg" role="group" aria-label="Cada cuánto te pagan" style="margin-top:14px"><button type="button" data-fr="quincenal" aria-pressed="${fr==='quincenal'}">Quincenal</button><button type="button" data-fr="mensual" aria-pressed="${fr==='mensual'}">Mensual</button></div>
+    <input class="amount" id="iS" inputmode="numeric" autocomplete="off" placeholder="$ 0" aria-label="Valor de cada pago" value="${c.monto ? $(c.monto) : ''}">
+    <p class="g-eq" id="iEqS"></p>
+    <div class="group">
+      <div class="field"><label for="iD1" id="iD1l">${fr==='mensual' ? 'Día de pago' : 'Primer pago'}</label><input id="iD1" type="number" min="1" max="31" inputmode="numeric" value="${d[0] || (fr==='mensual' ? 30 : 15)}"></div>
+      <div class="field" id="iD2w" style="${ver(fr!=='mensual')}"><label for="iD2">Segundo pago</label><input id="iD2" type="number" min="1" max="31" inputmode="numeric" value="${d[1] || 30}"></div>
+    </div>
+    <p class="foot">Pon lo que te llega a la cuenta, después de descuentos. Si el día no existe en un mes (como el 31), se toma el último día.</p>
+  </div>`;
+}
+function activarIngreso(root){
+  const q = x => root.querySelector(x), presionado = sel => q(sel + '[aria-pressed="true"]');
+  const eq = () => {
+    const vd = num(q('#iM').value), n = diasLaborables(iniMes(), finMes());
+    q('#iEqD').innerHTML = vd ? `≈ <b>${$(vd * n)}</b> en ${n} días de trabajo este mes` : 'Escribe un promedio de lo que te queda en un día';
+    const vs = num(q('#iS').value), men = presionado('[data-fr]').dataset.fr === 'mensual';
+    q('#iEqS').innerHTML = vs ? (men ? `<b>${$(vs)}</b> al mes` : `${$(vs)} cada quincena ≈ <b>${$(vs * 2)} al mes</b>`) : (men ? 'Escribe tu salario del mes' : 'Escribe lo que te llega en cada quincena');
+  };
+  [q('#iM'), q('#iS')].forEach(i => { moneyInput(i); const o = i.oninput; i.oninput = () => { o(); eq(); }; });
+  root.querySelectorAll('[data-qi]').forEach(b => b.onclick = () => { q('#iM').value = $(+b.dataset.qi); eq(); });
+  root.querySelectorAll('[data-ti]').forEach(b => b.onclick = () => {
+    root.querySelectorAll('[data-ti]').forEach(x => x.setAttribute('aria-pressed', x === b));
+    const sal = b.dataset.ti === 'salario'; q('#iDia').style.display = sal ? 'none' : ''; q('#iSal').style.display = sal ? '' : 'none'; eq(); });
+  root.querySelectorAll('[data-fr]').forEach(b => b.onclick = () => {
+    root.querySelectorAll('[data-fr]').forEach(x => x.setAttribute('aria-pressed', x === b));
+    const men = b.dataset.fr === 'mensual'; q('#iD2w').style.display = men ? 'none' : ''; q('#iD1l').textContent = men ? 'Día de pago' : 'Primer pago';
+    if (men && +q('#iD1').value === 15) q('#iD1').value = 30; if (!men && +q('#iD1').value === 30) q('#iD1').value = 15; eq(); });
+  eq();
+}
+/** Lee el formulario y lo guarda en la configuración. Devuelve false si falta algo. */
+function leerIngreso(root){
+  const q = x => root.querySelector(x);
+  if (q('[data-ti][aria-pressed="true"]').dataset.ti === 'diario'){
+    S.config.ingreso = {...ING(), tipo:'diario'}; S.config.ingresoDia = num(q('#iM').value); return true;
+  }
+  const monto = num(q('#iS').value), frecuencia = q('[data-fr][aria-pressed="true"]').dataset.fr;
+  const d1 = Math.min(31, num(q('#iD1').value)), d2 = Math.min(31, num(q('#iD2').value));
+  if (!monto) { toast('Escribe cuánto te pagan'); q('#iS').focus(); return false; }
+  if (!d1 || (frecuencia === 'quincenal' && !d2)) { toast('Escribe el día de pago'); return false; }
+  S.config.ingreso = {tipo:'salario', monto, frecuencia, dias: frecuencia === 'mensual' ? [d1] : [d1, d2].sort((a,b)=>a-b), desde: ING().tipo === 'salario' && ING().desde || HOY()};
+  return true;
+}
+function hojaIngreso(){
+  abrir(`<form id="fIngC">
+  <div class="sh-head"><button type="button" data-close>Cancelar</button><h3 id="sheetTitle">Tu ingreso</h3><button class="save" type="submit">Guardar</button></div>
+  <div class="sh-body">${formIngresoHtml()}</div></form>`);
+  activarIngreso(sheet);
+  document.getElementById('fIngC').onsubmit = e => { e.preventDefault(); if (!leerIngreso(sheet)) return; guardar(); sheet.close(); render(); toast('Guardado'); };
+}
+
 function hojaAjustes(){
   abrir(`
   <div class="sh-head"><button data-close>Listo</button><h3 id="sheetTitle">Ajustes</h3><span style="width:40px"></span></div>
   <div class="sh-body">
     <div class="group" style="margin-top:14px">
-      <div class="cell"><img src="icon-192.png" alt="" width="44" height="44" style="border-radius:10px;flex:none"><span class="tx"><b style="font-weight:600">Finn</b><small id="verApp">${NATIVO ? 'Versión …' : 'Versión web'}</small></span></div>
+      <div class="cell"><img src="icon-192.png" alt="" width="44" height="44" style="border-radius:10px;flex:none"><span class="tx"><b style="font-weight:600">Finno</b><small id="verApp">${NATIVO ? 'Versión …' : 'Versión web'}</small></span></div>
       <button class="cell" data-a="buscar-act" id="actRow">${filaAct()}</button>
       <button class="cell link" data-a="versiones">Historial de versiones</button>
     </div>
-    <p class="foot">Finn revisa en GitHub si hay una versión nueva cada vez que lo abres y cuando entras aquí. Al actualizar no se pierden tus datos.</p>
+    <p class="foot">Finno revisa en GitHub si hay una versión nueva cada vez que lo abres y cuando entras aquí. Al actualizar no se pierden tus datos.</p>
     <div class="group plain" style="margin-top:14px"><button class="cell link" data-a="guia">Configuración guiada (paso a paso)</button></div>
+    <h2>Tu ingreso</h2>
+    <div class="group"><button class="cell" data-a="ingreso">${icoTxt('billete','#34c759')}<span class="tx"><b>${ES_SALARIO() ? 'Tengo salario' : 'Gano por día'}</b><small>${esc(textoIngreso())}</small></span><span class="chev"></span></button></div>
+    <p class="foot">Si te pagan un salario quincenal o mensual, Finno te muestra tu próximo pago y cuánto te queda hasta ese día.</p>
     <h2>Días que trabajas</h2>
     <div class="group"><div class="days">${[1,2,3,4,5,6,0].map(d=>`<button type="button" data-dia="${d}" aria-pressed="${S.config.diasTrabajo.includes(d)}" aria-label="${SEMANA[d]}">${DIAS[d]}</button>`).join('')}</div></div>
-    <p class="foot">Finn usa estos días para calcular tu meta diaria${TIENE_MOTO() ? ' y la gasolina del mes' : ''}.</p>
+    <p class="foot">Finno usa estos días para calcular ${ES_SALARIO() ? 'los gastos que van por día' : 'tu meta diaria'}${TIENE_MOTO() ? ' y la gasolina del mes' : ''}.</p>
     <h2>Moto</h2>
     <div class="group"><button class="cell" data-a="moto-sw" role="switch" aria-checked="${TIENE_MOTO()}">${icoTxt('moto','#30b0c7')}<span class="tx"><b>Tengo moto</b></span><span class="sw" aria-hidden="true"></span></button></div>
-    <p class="foot">Si la apagas, Finn quita la pestaña Moto, los sobres de gasolina y mantenimiento y los avisos del SOAT. Lo que ya anotaste de la moto se guarda por si la vuelves a prender.</p>
+    <p class="foot">Si la apagas, Finno quita la pestaña Moto, los sobres de gasolina y mantenimiento y los avisos del SOAT. Lo que ya anotaste de la moto se guarda por si la vuelves a prender.</p>
     <h2>Seguridad</h2>
     <div class="group plain">${S.config.pin
       ? `<button class="cell link" data-a="pin-set">Cambiar PIN</button><button class="cell danger" data-a="pin-quitar">Quitar PIN</button>`
-      : `<button class="cell link" data-a="pin-set">Bloquear Finn con PIN</button>`}</div>
-    <p class="foot">Finn pide el PIN al abrirse y cuando vuelves después de un minuto.</p>
+      : `<button class="cell link" data-a="pin-set">Bloquear Finno con PIN</button>`}</div>
+    <p class="foot">Finno pide el PIN al abrirse y cuando vuelves después de un minuto.</p>
     <h2>Copia de seguridad</h2>
     <div class="group plain">
       <button class="cell link" data-act="exportar">Exportar mis datos (.json)</button>
@@ -1197,22 +1379,22 @@ function activarPicker(o){
 /* ---------- Gastos fijos ---------- */
 const pagadoFijo = f => S.gastos.some(g => g.fijoId===f.id && g.fecha.startsWith(MES()));
 const vencFijo = f => vencimientoMes({dia:f.dia});
+const fijoCubierto = f => pagadoFijo(f) || alDiaPorConfig(f);
+/** Gastos fijos que cuentan este mes (los que ya estaban pagados al anotarlos no suman). */
+const fijosDelMes = () => S.fijos.filter(f => pagadoFijo(f) || !alDiaPorConfig(f));
 function estadoFijo(f){
-  if (pagadoFijo(f)) return {t:'Pagado', c:'green'};
-  const v = vencFijo(f); if (!v) return {t:'Sin día de pago', c:'gray'};
-  const d = Math.round((v-hoy())/864e5);
-  if (d < 0) return {t:`Vencido hace ${-d} d`, c:'red'};
-  if (d === 0) return {t:'Vence hoy', c:'red'};
-  if (d === 1) return {t:'Vence mañana', c:'orange'};
-  if (d <= 5) return {t:`Vence en ${d} d`, c:'orange'};
-  return {t:`Día ${f.dia}`, c:'gray'};
+  const v = proximoPago(f, fijoCubierto(f));
+  if (pagadoFijo(f)) return {t: v ? `Pagado · sigue el ${fechaCorta(v)}` : 'Pagado', c:'green'};
+  if (!v) return {t:'Sin día de pago', c:'gray'};
+  if (alDiaPorConfig(f)) return {t:`Al día · sigue el ${fechaCorta(v)}`, c:'green'};
+  return chipVence(v, 'o');
 }
 function bloqueFijos(){
-  const total = S.fijos.reduce((a,f)=>a+f.monto,0), pag = S.fijos.filter(pagadoFijo).reduce((a,f)=>a+f.monto,0);
-  const lista = [...S.fijos].sort((a,b)=>(a.dia||40)-(b.dia||40));
+  const delMes = fijosDelMes(), total = delMes.reduce((a,f)=>a+f.monto,0), pag = S.fijos.filter(pagadoFijo).reduce((a,f)=>a+f.monto,0);
+  const lista = [...S.fijos].sort((a,b)=>(proximoPago(a, fijoCubierto(a))||9e15)-(proximoPago(b, fijoCubierto(b))||9e15));
   return `<h2>Gastos fijos${total ? ` · ${$(pag)} de ${$(total)}` : ''}</h2>
-  <div class="group">${lista.map(f=>{ const on = pagadoFijo(f), e = estadoFijo(f);
-    return `<div class="cell"><button class="check ${on?'on':''}" data-a="fijo-toggle" data-id="${f.id}" aria-pressed="${on}" aria-label="Marcar ${esc(f.nombre)} como pagado">${on?'✓':''}</button>
+  <div class="group">${lista.map(f=>{ const on = pagadoFijo(f), auto = !on && alDiaPorConfig(f), e = estadoFijo(f);
+    return `<div class="cell"><button class="check ${on||auto?'on':''} ${auto?'auto':''}" data-a="fijo-toggle" data-id="${f.id}" aria-pressed="${on||auto}" aria-label="${auto ? esc(f.nombre)+' ya está al día este mes' : 'Marcar '+esc(f.nombre)+' como pagado'}">${on||auto?'✓':''}</button>
       ${icoTxt(f.icono, f.color)}
       <button class="tx" style="text-align:left" data-a="fijo" data-id="${f.id}"><b>${esc(f.nombre)}</b><small><span class="chip ${e.c}">${e.t}</span></small></button>
       <span class="val"><b>${$(f.monto)}</b></span></div>`}).join('')}
@@ -1239,6 +1421,7 @@ function hojaFijo(id){
   moneyInput(document.getElementById('fm'));
   document.getElementById('fFijo').onsubmit = e => {
     e.preventDefault(); const fd = new FormData(e.target);
+    if (nuevo || Math.min(31, num(fd.get('dia'))) !== (f.dia||0)) f.desde = HOY();
     Object.assign(f, {nombre:fd.get('nombre').trim(), monto:num(fd.get('monto')), dia:Math.min(31, num(fd.get('dia'))), icono:sel.icono, color:sel.color});
     if (nuevo) S.fijos.push(f);
     guardar(); sheet.close(); toast('Guardado');
@@ -1248,7 +1431,7 @@ function hojaFijo(id){
 /* ---------- Recordatorios (en Hoy) ---------- */
 function recordatorios(){
   const r = [];
-  S.fijos.forEach(f => { if (pagadoFijo(f) || !vencFijo(f)) return; const d = Math.round((vencFijo(f)-hoy())/864e5);
+  S.fijos.forEach(f => { if (fijoCubierto(f) || !vencFijo(f)) return; const d = diasEntre(hoy(), vencFijo(f));
     if (d <= 3) r.push({c: d<=0 ? 'bad' : '', t:`${f.nombre}: ${estadoFijo(f).t.toLowerCase()}`, x:`Gasto fijo de ${$(f.monto)}.`, a:'fijo', id:f.id}); });
   const k = kmActual();
   if (k && TIENE_MOTO()) S.moto.items.forEach(i => { if (!i.ultimo) return; const falta = i.ultimo + i.cada - k;
@@ -1282,7 +1465,7 @@ function hojaCierre(){
   <div class="sh-head"><button type="button" data-close>Cancelar</button><h3 id="sheetTitle">Cierre del día</h3><button class="save" type="submit">Guardar</button></div>
   <div class="sh-body">
     ${esp !== null ? `<div class="kv"><div><small>Deberías tener</small><b>${$(esp)}</b></div><div><small>Tienes</small><b id="cTot">$ 0</b></div></div>`
-      : `<div class="alert"><b>Primer cierre</b>Cuenta toda la plata que tienes ahora. Desde aquí Finn sabrá cuánto deberías tener cada noche.</div>`}
+      : `<div class="alert"><b>Primer cierre</b>Cuenta toda la plata que tienes ahora. Desde aquí Finno sabrá cuánto deberías tener cada noche.</div>`}
     <h2>¿Cuánto tienes ahora?</h2>
     <div class="group">
       <div class="field"><label for="ce">Efectivo</label><input id="ce" name="efectivo" inputmode="numeric" placeholder="$ 0"></div>
@@ -1319,7 +1502,8 @@ function vistaMoto(){
   const base = regs.filter(r=>r.fecha < MES()+'-01').at(-1) || regs.find(r=>r.fecha.startsWith(MES()));
   const kmMes = base && ult ? ult.km - base.km : 0;
   const gas = suma(S.gastos.filter(g=>g.sobreId==='gasolina' && g.fecha.startsWith(MES())));
-  const items = S.moto.items.map(i => ({...i, falta: i.ultimo ? i.ultimo + i.cada - k : null})).sort((a,b)=>(a.falta ?? 9e9)-(b.falta ?? 9e9));
+  // Sin kilometraje actual no se puede saber cuánto falta (antes restaba contra 0 y daba números de más).
+  const items = S.moto.items.map(i => ({...i, falta: i.ultimo && k ? i.ultimo + i.cada - k : null})).sort((a,b)=>(a.falta ?? 9e9)-(b.falta ?? 9e9));
   const doc = (key, n, ic, col) => { const d = diasHasta(S.moto[key]); const c = d===null ? 'gray' : d<0 ? 'red' : d<=15 ? 'orange' : 'green';
     return `<button class="cell" data-a="docs">${icoTxt(ic, col)}<span class="tx"><b>${n}</b><small>${S.moto[key] ? 'Vence el '+fCorta(S.moto[key])+' '+S.moto[key].slice(0,4) : 'Toca para poner la fecha'}</small></span>
       <span class="chip ${c}">${d===null ? 'Sin fecha' : d<0 ? 'Vencido' : d===0 ? 'Hoy' : d+' días'}</span><span class="chev"></span></button>`; };
@@ -1342,10 +1526,10 @@ function vistaMoto(){
     return `<button class="cell" data-a="moto-item" data-id="${i.id}">${icoTxt(i.icono||'llave', i.color||'#30b0c7')}
       <span class="tx"><b>${esc(i.nombre)}</b><small>Cada ${km(i.cada)}${i.ultimo ? ' · próximo a '+km(i.ultimo+i.cada) : ''}</small>
         <span class="pbar" style="--c:var(--${c==='gray'?'sep':c})"><i style="width:${p}%"></i></span></span>
-      <span class="chip ${c}">${i.falta===null ? 'Sin registro' : i.falta<=0 ? '¡Ya toca!' : 'Faltan '+km(i.falta)}</span><span class="chev"></span></button>`}).join('')}
+      <span class="chip ${c}">${i.falta===null ? (i.ultimo ? 'Pon el km actual' : 'Sin registro') : i.falta<=0 ? `¡Ya toca!${i.falta<0 ? ' (+'+km(-i.falta)+')' : ''}` : 'Faltan '+km(i.falta)}</span><span class="chev"></span></button>`}).join('')}
     <button class="cell" data-a="moto-item" data-id="">${masIc('Agregar mantenimiento')}</button>
   </div>
-  <p class="foot">Cuando hagas uno, entra y toca “Ya lo hice”: Finn calcula el próximo y te deja registrar el gasto.</p>
+  <p class="foot">Cuando hagas uno, entra y toca “Ya lo hice”: Finno calcula el próximo y te deja registrar el gasto.</p>
   <h2>Documentos</h2>
   <div class="group">${doc('soat','SOAT','doc','#007aff')}${doc('tecno','Revisión técnico-mecánica','estrella','#5856d6')}</div>
   <p class="foot">Te avisamos en “Hoy” 15 días antes de que se venzan.</p>`;
@@ -1373,19 +1557,36 @@ function hojaItemMoto(id){
   <div class="sh-head"><button type="button" data-close>Cancelar</button><h3 id="sheetTitle">${nuevo ? 'Nuevo mantenimiento' : esc(i.nombre)}</h3><button class="save" type="submit">Guardar</button></div>
   <div class="sh-body">
     ${!nuevo && k ? `<button type="button" class="btn" data-a="moto-hecho" data-id="${i.id}">Ya lo hice (a los ${km(k)})</button>` : ''}
+    ${!k ? `<h2>Tu moto</h2>
+    <div class="group"><div class="field"><label for="mk">Km actual</label><input id="mk" name="kmhoy" inputmode="numeric" placeholder="Ej. 1.080 km"></div></div>
+    <p class="foot">Mira el tablero. Con este dato Finno calcula cuánto falta.</p>` : ''}
     <h2>Mantenimiento</h2>
     <div class="group">
       <div class="field"><label for="mn">Nombre</label><input id="mn" name="nombre" required value="${esc(i.nombre)}" placeholder="Ej. Cambio de aceite"></div>
       <div class="field"><label for="mc">Cada</label><input id="mc" name="cada" inputmode="numeric" value="${i.cada ? km(i.cada) : ''}" placeholder="2.000 km"></div>
       <div class="field"><label for="mu">Última vez a los</label><input id="mu" name="ultimo" inputmode="numeric" value="${i.ultimo ? km(i.ultimo) : ''}" placeholder="No sé"></div>
     </div>
-    <p class="foot">Mira la calcomanía del último cambio o la factura del taller.</p>
+    <div class="quick" style="justify-content:flex-start;margin-top:10px"><button type="button" id="mAhora">Lo acabo de hacer</button></div>
+    <p class="foot" id="mPrev">Mira la calcomanía del último cambio o la factura del taller.</p>
     ${nuevo ? '' : `<button type="button" class="btn red" data-a="moto-borrar" data-id="${i.id}">Eliminar</button>`}
   </div></form>`);
-  ['mc','mu'].forEach(x => { const el = document.getElementById(x); el.oninput = () => { const v = num(el.value); el.value = v ? km(v) : '' }; });
+  const val = x => num(document.getElementById(x)?.value || '');
+  const kmHoy = () => k || val('mk');
+  // Vista previa en vivo: próximo a los X km · faltan Y km.
+  const previa = () => { const c = val('mc'), u = val('mu'), kh = kmHoy(), el = document.getElementById('mPrev');
+    if (!c || !u) { el.textContent = 'Mira la calcomanía del último cambio o la factura del taller.'; return; }
+    if (kh && u > kh) { el.innerHTML = `<b class="danger">La última vez no puede ser más que lo que marca hoy (${km(kh)}).</b>`; return; }
+    const falta = u + c - kh;
+    el.innerHTML = `Próximo a los <b>${km(u + c)}</b>${kh ? ` · ${falta > 0 ? 'faltan <b>'+km(falta)+'</b>' : '<b class="danger">¡ya toca!</b>'}` : ''}`; };
+  ['mc','mu','mk'].forEach(x => { const el = document.getElementById(x); if (!el) return; el.oninput = () => { const v = num(el.value); el.value = v ? km(v) : ''; previa(); }; });
+  document.getElementById('mAhora').onclick = () => { const kh = kmHoy(); if (!kh) { toast('Primero escribe los km que marca hoy'); return document.getElementById('mk')?.focus(); }
+    document.getElementById('mu').value = km(kh); previa(); };
+  previa();
   document.getElementById('fMi').onsubmit = e => {
-    e.preventDefault(); const f = new FormData(e.target);
-    Object.assign(i, {nombre:f.get('nombre').trim(), cada:num(f.get('cada')) || 1000, ultimo:num(f.get('ultimo'))});
+    e.preventDefault(); const f = new FormData(e.target), kh = kmHoy(), u = num(f.get('ultimo'));
+    if (kh && u > kh) return toast('La última vez no puede ser más que lo que marca hoy');
+    if (!k && kh) S.moto.km.push({fecha:HOY(), ts:Date.now(), km:kh});
+    Object.assign(i, {nombre:f.get('nombre').trim(), cada:num(f.get('cada')) || 1000, ultimo:u});
     if (nuevo) S.moto.items.push(i);
     guardar(); sheet.close(); toast('Guardado');
   };
@@ -1503,7 +1704,7 @@ function simHtml(d){
 }
 function activarSim(d){
   const el = document.getElementById('sx'); if (!el) return;
-  const s = saldoEstimado(d), base = Math.ceil(s / d.cuota), off = pagadoEsteMes(d) ? 1 : 0;
+  const s = saldoEstimado(d), base = Math.ceil(s / d.cuota), off = cubiertaEsteMes(d) ? 1 : 0;
   const fin = n => mesTxt(new Date(hoy().getFullYear(), hoy().getMonth() + off + n - 1, 1));
   moneyInput(el); const o = el.oninput;
   el.oninput = () => { o(); const x = num(el.value), r = document.getElementById('sxr');
@@ -1592,7 +1793,7 @@ function entradaApp(){
   document.body.classList.remove('entra'); void document.body.offsetWidth; document.body.classList.add('entra');
   setTimeout(() => document.body.classList.remove('entra'), 1100);
 }
-/** Animación de entrada con el logo de Finn (solo al abrir la app en frío). */
+/** Animación de entrada con el logo de Finno (solo al abrir la app en frío). */
 // Solo la WebView visible quita la pantalla de inicio (Android crea otra oculta, de ancho 0, que no debe tocarla).
 const ocultarSplash = ms => { if (innerWidth > 0) plugin('SplashScreen')?.hide({fadeOutDuration: ms}).catch(() => {}); };
 function introFinn(){
@@ -1609,7 +1810,7 @@ function introFinn(){
 }
 function introVisible(el){
   sessionStorage.setItem('finn-intro', '1');
-  // Cuando Android quita su pantalla, su círculo queda en el centro del área de la app; Finn empieza ahí mismo.
+  // Cuando Android quita su pantalla, su círculo queda en el centro del área de la app; Finno empieza ahí mismo.
   const alinear = () => {
     if (!NATIVO) return;
     const logo = el.querySelector('.in-logo');
@@ -1671,12 +1872,12 @@ async function exportarNativo(){
   if (!FS || !SH) return false;
   try {
     const r = await FS.writeFile({path:`finn-${HOY()}.json`, data:JSON.stringify(S, null, 2), directory:'CACHE', encoding:'utf8'});
-    await SH.share({title:'Copia de seguridad de Finn', url:r.uri, dialogTitle:'Guardar copia de Finn'});
+    await SH.share({title:'Copia de seguridad de Finno', url:r.uri, dialogTitle:'Guardar copia de Finno'});
   } catch (e) { if (!/cancel/i.test(String(e?.message))) toast('No se pudo exportar'); }
   return true;
 }
 
-/** Avisos en el celular (aunque Finn esté cerrado): cuotas, gastos fijos, documentos de la moto y cierre del día. */
+/** Avisos en el celular (aunque Finno esté cerrado): cuotas, gastos fijos, documentos de la moto y cierre del día. */
 async function programarAvisos(){
   const LN = plugin('LocalNotifications'); if (!LN || DEMO) return;
   try {
@@ -1692,24 +1893,28 @@ async function programarAvisos(){
     const add = (at, title, body) => { if (at > ahora) avisos.push({id:id++, title, body, schedule:{at}, isExactNotification:false}); };
     for (let m = 0; m < 2; m++){
       const ref = new Date(hoy().getFullYear(), hoy().getMonth() + m, 1);
-      activas().forEach(d => { const v = vencimientoMes(d, ref); if (!v || (m === 0 && pagadoEsteMes(d))) return;
+      activas().forEach(d => { const v = vencimientoMes(d, ref); if (!v || (m === 0 && cubiertaEsteMes(d))) return;
         add(a(v.getTime() - 864e5, 19), `Mañana pagas ${d.nombre}`, `Cuota de ${$(d.cuota)}.`);
-        add(a(v, 8), `Hoy vence la cuota de ${d.nombre}`, `${$(d.cuota)}. Márcala en Finn cuando pagues.`); });
-      S.fijos.forEach(f => { const v = vencimientoMes({dia:f.dia}, ref); if (!v || (m === 0 && pagadoFijo(f))) return;
+        add(a(v, 8), `Hoy vence la cuota de ${d.nombre}`, `${$(d.cuota)}. Márcala en Finno cuando pagues.`); });
+      S.fijos.forEach(f => { const v = vencimientoMes({dia:f.dia}, ref); if (!v || (m === 0 && fijoCubierto(f))) return;
         add(a(v.getTime() - 864e5, 19), `Mañana pagas ${f.nombre}`, `Gasto fijo de ${$(f.monto)}.`);
         add(a(v, 8), `Hoy vence ${f.nombre}`, `Gasto fijo de ${$(f.monto)}.`); });
     }
     [['soat','SOAT'], ['tecno','Tecnomecánica']].forEach(([k, n]) => { if (!TIENE_MOTO() || !S.moto[k]) return; const v = new Date(S.moto[k] + 'T00:00');
       [15, 3, 0].forEach(dd => add(a(v.getTime() - dd*864e5, 9), dd ? `${n}: vence en ${dd} días` : `${n} vence hoy`, 'Renuévalo a tiempo para evitar multas.')); });
-    for (let i = 0; i < 7; i++){ const d = new Date(hoy().getTime() + i*864e5);
-      if (S.config.diasTrabajo.includes(d.getDay())) add(a(d, 21), '¿Cómo te fue hoy?', 'Anota lo que ganaste y haz el cierre del día en Finn.'); }
+    if (ES_SALARIO()){
+      // Con salario: aviso el día de pago en vez del "¿Cómo te fue hoy?" diario.
+      for (let m = 0; m < 3; m++) fechasPago(new Date(hoy().getFullYear(), hoy().getMonth() + m, 1)).forEach(f => {
+        if (!salarioRecibido(f) && !antesDelSalario(f)) add(a(f, 9), 'Hoy es día de pago 💵', `Cuando te llegue el salario (${$(ING().monto)}), anótalo en Finno con “Me pagaron”.`); });
+    } else for (let i = 0; i < 7; i++){ const d = new Date(hoy().getTime() + i*864e5);
+      if (S.config.diasTrabajo.includes(d.getDay())) add(a(d, 21), '¿Cómo te fue hoy?', 'Anota lo que ganaste y haz el cierre del día en Finno.'); }
     if (avisos.length) await LN.schedule({notifications: avisos.slice(0, 60)});
   } catch (e) { console.warn('Avisos:', e); }
 }
 
 /* ---------- Importar desde Excel (.xlsx) sin librerías ---------- */
 const bloqueBienvenida = () => (S.config.configurado || S.ingresos.length || DEMO) ? '' :
-  `<div class="alert good"><b>👋 Configura Finn en 2 minutos</b>Te pregunto qué días trabajas, cuánto gastas y tus deudas. <a href="#" class="link" data-a="guia">Empezar</a></div>`;
+  `<div class="alert good"><b>👋 Configura Finno en 2 minutos</b>Te pregunto qué días trabajas, cuánto gastas y tus deudas. <a href="#" class="link" data-a="guia">Empezar</a></div>`;
 
 /** Lee un .xlsx (es un .zip con XML) y devuelve {nombreHoja: [[celdas]]}. */
 async function leerXlsx(file){
@@ -1775,16 +1980,16 @@ async function importarExcel(file){
   const mants = tabla('mantenimientos').filter(r => !vacio(r['mantenimiento']));
   const moto = pares('moto'), aj = pares('ajustes');
   if (!deudas.length && !fijos.length && !sobres.length && !mants.length && !Object.keys(moto).length)
-    return toast('Ese Excel no tiene las hojas de Finn');
+    return toast('Ese Excel no tiene las hojas de Finno');
   if (!await preguntar('¿Importar este Excel?', `${deudas.length} deudas, ${fijos.length} gastos fijos, ${sobres.length} sobres y los datos de la moto. Lo que tenga el mismo nombre se actualiza; no se borra nada.`, 'Importar')) return;
   const buscarN = (lista, n) => lista.find(x => normal(x.nombre) === normal(n));
   deudas.forEach((r, i) => {
-    const d = buscarN(S.deudas, r['nombre']) || (S.deudas.push({id:uid(), nombre:String(r['nombre']).trim(), color:COLORES[S.deudas.length % COLORES.length], pagadasAntes:0}), S.deudas.at(-1));
+    const d = buscarN(S.deudas, r['nombre']) || (S.deudas.push({id:uid(), desde:HOY(), nombre:String(r['nombre']).trim(), color:COLORES[S.deudas.length % COLORES.length], pagadasAntes:0}), S.deudas.at(-1));
     Object.assign(d, {tipo: TIPO[normal(r['tipo'])] || d.tipo || 'otro', cuota:numX(r['cuota mensual']), dia:Math.min(31, numX(r['dia de pago'])),
       totalCuotas:numX(r['total de cuotas']), pagadasAntes:numX(r['cuotas ya pagadas']), saldo:numX(r['saldo']), notas:String(r['notas'] ?? '').trim()});
   });
   fijos.forEach(r => {
-    const f = buscarN(S.fijos, r['nombre']) || (S.fijos.push({id:uid(), nombre:String(r['nombre']).trim(), icono:'casa', color:COLORES[S.fijos.length % COLORES.length]}), S.fijos.at(-1));
+    const f = buscarN(S.fijos, r['nombre']) || (S.fijos.push({id:uid(), desde:HOY(), nombre:String(r['nombre']).trim(), icono:'casa', color:COLORES[S.fijos.length % COLORES.length]}), S.fijos.at(-1));
     Object.assign(f, {monto:numX(r['valor al mes']), dia:Math.min(31, numX(r['dia de pago']))});
   });
   sobres.forEach(r => {
@@ -1808,6 +2013,14 @@ async function importarExcel(file){
   if (!vacio(aj['meta de ahorro'])) S.metaAhorro.nombre = String(aj['meta de ahorro']).trim();
   if (!vacio(aj['quiero juntar'])) S.metaAhorro.objetivo = numX(aj['quiero juntar']);
   if (!vacio(aj['ya tengo ahorrado'])) S.metaAhorro.inicial = numX(aj['ya tengo ahorrado']);
+  const ti = normal(aj['tipo de ingreso']);
+  if (ti.startsWith('sal')){
+    const fr = /mens/.test(normal(aj['frecuencia de pago'])) ? 'mensual' : 'quincenal';
+    const dd = String(aj['dias de pago'] ?? '').match(/\d+/g)?.map(Number).filter(x => x >= 1 && x <= 31) || [];
+    const monto = numX(aj['valor de cada pago']);
+    S.config.ingreso = {tipo:'salario', monto: monto || ING().monto || 0, frecuencia: fr, dias: fr === 'mensual' ? [dd[0] || 30] : [dd[0] || 15, dd[1] || 30], desde: ING().desde || HOY()};
+  } else if (ti.startsWith('por') || ti.startsWith('dia')) S.config.ingreso = {...ING(), tipo:'diario'};
+  if (!vacio(aj['ganancia por dia'])) S.config.ingresoDia = numX(aj['ganancia por dia']);
   const tm = normal(aj['tengo moto']); if (tm.startsWith('n')) S.config.moto = false; else if (tm.startsWith('s')) S.config.moto = true;
   guardar(); sheet.close(); TAB = 'deudas'; SEG = 'mes'; render(); toast('Excel importado');
 }
@@ -1838,7 +2051,7 @@ function pasoSobre(id, titulo, texto, sugeridos, porDefecto, extra = {}){
     activar: () => { const eq = () => { const v = num(guia.querySelector('#gM').value), md = periodoElegido();
         guia.querySelector('#gEq').innerHTML = v ? (md === 'mes' ? 'Al mes' : `${$(v)} ${NOMBRE_PERIODO[md]} ≈ <b>${$(v*factorPeriodo(md))} al mes</b>`) : `Escribe cuánto, ${NOMBRE_PERIODO[periodoElegido()]}`; };
       activarMonto(eq); eq(); extra.activar?.(); },
-    leer: () => { const s = S.sobres.find(x=>x.id===id); s.monto = num(guia.querySelector('#gM').value); s.modo = periodoElegido(); s.elegido = true; S.config.sobresRevisados = true; extra.leer?.(); },
+    leer: () => { if (extra.leer?.() === false) return false; const s = S.sobres.find(x=>x.id===id); s.monto = num(guia.querySelector('#gM').value); s.modo = periodoElegido(); s.elegido = true; S.config.sobresRevisados = true; },
   };
 }
 
@@ -1847,23 +2060,29 @@ function listaItems(items, quitar){
 }
 
 const PASOS = [
-  { titulo:'Hola, soy Finn 👋', boton:'Empezar',
+  { titulo:'Hola, soy Finno 👋', boton:'Empezar',
     texto:'Te ayudo a que te alcance la plata del mes: lo que ganas cada día, tus gastos y tus deudas. Te hago unas preguntas rápidas; todo se puede cambiar después.',
     icono: () => ['img'],
     html: () => `${[['billete','#34c759','Lo que ganas cada día','Y cuánto apartar para cada cosa.'],['doc','#5856d6','Tus deudas claras','Cuotas, fechas y cuándo terminas.'],['moto','#30b0c7','Tu moto al día','Si tienes: aceite, SOAT y tecnomecánica.']]
         .map(([i,c,t,d]) => `<div class="g-feat">${icoTxt(i,c)}<div><b>${t}</b><span>${d}</span></div></div>`).join('')}
-      <label class="g-sec" style="cursor:pointer">Ya tengo mi Excel de Finn<input type="file" id="gX0" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
+      <label class="g-sec" style="cursor:pointer">Ya tengo mi Excel de Finno<input type="file" id="gX0" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
       <button type="button" class="g-sec" data-g="salir" style="color:var(--muted)">Configurar después</button>`,
     activar: () => { guia.querySelector('#gX0').onchange = async e => { await importarExcel(e.target.files[0]); paso = PASOS.length - 1; pintarGuia(); }; },
   },
   { titulo:'¿Tienes moto?', icono: () => ['moto','#30b0c7'],
     texto:'Si no tienes, quito todo lo de la moto: gasolina, mantenimientos, SOAT y la pestaña Moto. Lo puedes cambiar en Ajustes.',
-    html: () => `<div class="group">${[[true,'Sí, tengo moto','Gasolina, mantenimientos y SOAT.'],[false,'No tengo moto','Finn no te pregunta nada de moto.']]
+    html: () => `<div class="group">${[[true,'Sí, tengo moto','Gasolina, mantenimientos y SOAT.'],[false,'No tengo moto','Finno no te pregunta nada de moto.']]
         .map(([v,t,d]) => `<button type="button" class="cell" data-moto="${v}" aria-pressed="${TIENE_MOTO() === v}"><span class="tx"><b>${t}</b><small>${d}</small></span><span class="marca" aria-hidden="true"></span></button>`).join('')}</div>`,
     activar: () => guia.querySelectorAll('[data-moto]').forEach(b => b.onclick = () => guia.querySelectorAll('[data-moto]').forEach(x => x.setAttribute('aria-pressed', x === b))),
     leer: () => { S.config.moto = guia.querySelector('[data-moto][aria-pressed="true"]').dataset.moto === 'true'; },
   },
-  { titulo:'¿Qué días trabajas?', texto: () => `Con esto calculo tu meta de cada día${TIENE_MOTO() ? ' y la gasolina del mes' : ''}.`, icono: () => ['estrella','#ff9500'],
+  { titulo:'¿Cómo recibes tu plata?', icono: () => ['billete','#34c759'],
+    texto: () => `Si ganas por día (${TIENE_MOTO() ? 'InDriver, domicilios' : 'ventas, trabajos'}…) pon un promedio de lo que te queda. Si tienes salario, cuánto y qué días te pagan.`,
+    html: () => formIngresoHtml(),
+    activar: () => activarIngreso(guia),
+    leer: () => leerIngreso(guia) ? undefined : false,
+  },
+  { titulo:'¿Qué días trabajas?', texto: () => ES_SALARIO() ? 'Con esto calculo los gastos que van por día de trabajo (transporte, almuerzo…).' : `Con esto calculo tu meta de cada día${TIENE_MOTO() ? ' y la gasolina del mes' : ''}.`, icono: () => ['estrella','#ff9500'],
     html: () => `<div class="group"><div class="days">${[1,2,3,4,5,6,0].map(d => `<button type="button" data-dia="${d}" aria-pressed="${S.config.diasTrabajo.includes(d)}" aria-label="${SEMANA[d]}">${DIAS[d]}</button>`).join('')}</div></div>
       <p class="g-eq" id="gEq"></p>`,
     activar: () => { const eq = () => { const n = guia.querySelectorAll('[data-dia][aria-pressed="true"]').length; guia.querySelector('#gEq').textContent = `${n} día${n===1?'':'s'} por semana`; };
@@ -1871,17 +2090,22 @@ const PASOS = [
     leer: () => { const d = [...guia.querySelectorAll('[data-dia][aria-pressed="true"]')].map(b => +b.dataset.dia);
       if (!d.length) { toast('Elige al menos un día'); return false; } S.config.diasTrabajo = d; },
   },
-  { titulo:'¿Cuánto te queda en un día normal?', texto: () => `${TIENE_MOTO() ? 'Lo que recibes después de la comisión de InDriver.' : 'Lo que te queda de un día normal de trabajo.'} Es un promedio para saber si te alcanza; lo real lo anotas cada día.`, icono: () => ['billete','#34c759'],
-    html: () => `<input class="amount" id="gM" inputmode="numeric" autocomplete="off" placeholder="$ 0" aria-label="Ganancia por día" value="${S.config.ingresoDia ? $(S.config.ingresoDia) : ''}">
-      <p class="g-eq" id="gEq"></p>${chips([60000, 80000, 100000, 120000, 150000])}`,
-    activar: () => { const eq = () => { const v = num(guia.querySelector('#gM').value); guia.querySelector('#gEq').innerHTML = v ? `≈ <b>${$(v * diasLaborables(iniMes(), finMes()))}</b> en ${diasLaborables(iniMes(), finMes())} días de trabajo este mes` : 'Escribe un promedio'; }; activarMonto(eq); eq(); },
-    leer: () => { S.config.ingresoDia = num(guia.querySelector('#gM').value); },
-  },
   pasoSobre('gasolina', '¿Cuánto gastas en gasolina?', 'Elige si lo sabes por día, por semana o por mes.', [10000, 15000, 20000, 25000, 30000], 'dia', {si: TIENE_MOTO}),
   pasoSobre('moto', 'Mantenimiento de la moto', 'Aceite, llantas, frenos, SOAT, tecnomecánica… Lo que quieras apartar para que no te coja de sorpresa.', [60000, 100000, 150000, 200000], 'mes', { si: TIENE_MOTO,
-    html: () => `<div class="group" style="margin-top:14px"><div class="field"><label for="gK">Kilometraje actual</label><input id="gK" inputmode="numeric" placeholder="Opcional" value="${kmActual() ? km(kmActual()) : ''}"></div></div>`,
-    activar: () => { const k = guia.querySelector('#gK'); k.oninput = () => { const v = num(k.value); k.value = v ? km(v) : ''; }; },
-    leer: () => { const v = num(guia.querySelector('#gK').value); if (v && v > kmActual()) S.moto.km.push({fecha:HOY(), ts:Date.now(), km:v}); },
+    html: () => { const ac = S.moto.items.find(x => x.id === 'aceite');
+      return `<div class="group" style="margin-top:14px"><div class="field"><label for="gK">Km actual</label><input id="gK" inputmode="numeric" placeholder="Opcional" value="${kmActual() ? km(kmActual()) : ''}"></div>
+        ${ac ? `<div class="field"><label for="gA">Último aceite</label><input id="gA" inputmode="numeric" placeholder="A los … km" value="${ac.ultimo ? km(ac.ultimo) : ''}"></div>` : ''}</div>
+        ${ac ? `<div class="quick" style="justify-content:flex-start;margin-top:10px"><button type="button" id="gAhora">Lo acabo de cambiar</button></div><p class="g-eq" id="gAc"></p>` : ''}`; },
+    activar: () => { const k = guia.querySelector('#gK'), a = guia.querySelector('#gA'), ac = S.moto.items.find(x => x.id === 'aceite');
+      const eq = () => { const out = guia.querySelector('#gAc'); if (!out) return; const kv = num(k.value), av = num(a.value);
+        out.innerHTML = av ? (kv && av > kv ? 'No puede ser más que lo que marca hoy' : `Próximo cambio a los <b>${km(av + ac.cada)}</b>${kv ? ` · faltan <b>${km(Math.max(0, av + ac.cada - kv))}</b>` : ''}`) : ''; };
+      [k, a].forEach(el => { if (el) el.oninput = () => { const v = num(el.value); el.value = v ? km(v) : ''; eq(); }; });
+      guia.querySelector('#gAhora')?.addEventListener('click', () => { if (!num(k.value)) { toast('Primero escribe los km que marca hoy'); return k.focus(); } a.value = k.value; eq(); });
+      eq(); },
+    leer: () => { const v = num(guia.querySelector('#gK').value), a = num(guia.querySelector('#gA')?.value || '');
+      if (v && a > v) { toast('El último cambio no puede ser más que lo que marca hoy'); return false; }
+      if (v && v > kmActual()) S.moto.km.push({fecha:HOY(), ts:Date.now(), km:v});
+      const ac = S.moto.items.find(x => x.id === 'aceite'); if (ac && a) ac.ultimo = a; },
   }),
   pasoSobre('casa', 'Casa y comida', 'Mercado, comida en la calle, cosas de la casa. Sin arriendo ni servicios: esos van en gastos fijos.', [100000, 200000, 300000, 400000], 'semana'),
   { titulo:'Gastos fijos', texto:'Lo que pagas cada mes en una fecha: arriendo, servicios, internet, plan del celular.', icono: () => ['rayo','#af52de'],
@@ -1905,26 +2129,28 @@ const PASOS = [
     leer: () => { if (guia.querySelector('#gdN').value.trim()) agregarDeuda(); },
   },
   pasoSobre('ahorro', '¿Cuánto quieres ahorrar?', () => `Aunque sea poquito. Un fondo para cuando ${TIENE_MOTO() ? 'la moto se vare o ' : ''}no puedas trabajar.`, [20000, 50000, 100000, 200000], 'semana'),
-  { titulo:'Así queda tu mes', boton:'Empezar a usar Finn', icono: () => ['estrella','#0b6e4f'],
+  { titulo:'Así queda tu mes', boton:'Empezar a usar Finno', icono: () => ['estrella','#0b6e4f'],
     texto:'Esto es lo que necesitas reunir cada mes. Lo puedes cambiar cuando quieras en Presupuesto.',
-    html: () => { const M = mes(), ing = (S.config.ingresoDia || 0) * diasLaborables(iniMes(), finMes()), dif = ing - M.T;
+    html: () => { const M = mes(), ing = ES_SALARIO() ? salarioMes() : (S.config.ingresoDia || 0) * diasLaborables(iniMes(), finMes()), dif = ing - M.T;
       return `<div class="group">${M.sobres.filter(x => x.meta).map(x => `<div class="cell">${icoSobre(x)}<span class="tx"><b>${esc(x.nombre)}</b>${['dia','semana','quincena'].includes(x.modo) ? `<small>${$(x.monto)} ${NOMBRE_PERIODO[x.modo]}</small>` : ''}</span><span class="val"><b>${$(x.meta)}</b></span></div>`).join('')}
         <div class="cell"><span class="tx"><b style="font-weight:700">Necesitas al mes</b></span><span class="val"><b style="font-size:19px">${$(M.T)}</b></span></div></div>
-        ${ing ? (dif >= 0 ? `<div class="alert good"><b>✅ Te alcanza</b>Con unos ${$(S.config.ingresoDia)} por día ganarías ${$(ing)} y te sobrarían ${$(dif)}.</div>`
+        ${ing && ES_SALARIO() ? (dif >= 0 ? `<div class="alert good"><b>✅ Te alcanza</b>Con tu salario recibes ${$(ing)} al mes y te sobrarían ${$(dif)}.</div>`
+          : `<div class="alert bad"><b>Te faltarían ${$(-dif)} al mes</b>Recibes ${$(ing)} al mes. Baja algún gasto o busca un ingreso extra.</div>`) : ''}
+        ${ing && !ES_SALARIO() ? (dif >= 0 ? `<div class="alert good"><b>✅ Te alcanza</b>Con unos ${$(S.config.ingresoDia)} por día ganarías ${$(ing)} y te sobrarían ${$(dif)}.</div>`
           : `<div class="alert bad"><b>Te faltarían ${$(-dif)} al mes</b>Con ${$(S.config.ingresoDia)} por día ganarías ${$(ing)}. Necesitarías unos ${$(M.T / Math.max(1, diasLaborables(iniMes(), finMes())))} por día, o bajar algún gasto.</div>`) : ''}
-        ${S.config.pin ? `<p class="g-eq">🔒 Finn está protegido con PIN</p>` : `<button type="button" class="g-sec" data-g="pin">🔒 Proteger Finn con un PIN</button>`}`; },
+        ${S.config.pin ? `<p class="g-eq">🔒 Finno está protegido con PIN</p>` : `<button type="button" class="g-sec" data-g="pin">🔒 Proteger Finno con un PIN</button>`}`; },
   },
 ];
 function agregarFijo(){
   const n = guia.querySelector('#gfN').value.trim(), v = num(guia.querySelector('#gfV').value);
   if (!n || !v) return toast('Escribe el nombre y el valor');
   const ic = {arriendo:'casa', servicios:'rayo', internet:'celular', 'plan celular':'celular'}[normal(n)] || 'estrella';
-  S.fijos.push({id:uid(), nombre:n, monto:v, dia:Math.min(31, num(guia.querySelector('#gfD').value)), icono:ic, color:COLORES[S.fijos.length % COLORES.length]});
+  S.fijos.push({id:uid(), desde:HOY(), nombre:n, monto:v, dia:Math.min(31, num(guia.querySelector('#gfD').value)), icono:ic, color:COLORES[S.fijos.length % COLORES.length]});
   guardar(); return true;
 }
 function agregarDeuda(){
   const n = guia.querySelector('#gdN').value.trim(); if (!n) return toast('Escribe el nombre de la deuda');
-  S.deudas.push({id:uid(), nombre:n, tipo:'otro', color:COLORES[S.deudas.length % COLORES.length], cuota:num(guia.querySelector('#gdV').value), dia:Math.min(31, num(guia.querySelector('#gdD').value)), totalCuotas:0, pagadasAntes:0, saldo:0, notas:''});
+  S.deudas.push({id:uid(), desde:HOY(), nombre:n, tipo:'otro', color:COLORES[S.deudas.length % COLORES.length], cuota:num(guia.querySelector('#gdV').value), dia:Math.min(31, num(guia.querySelector('#gdD').value)), totalCuotas:0, pagadasAntes:0, saldo:0, notas:''});
   guardar(); return true;
 }
 const deFn = v => typeof v === 'function' ? v() : v;
@@ -1956,7 +2182,7 @@ guia.addEventListener('click', async e => {
   else if (a === 'pin') { await crearPin(); pintarGuia(); }
   else if (a === 'siguiente') {
     const P = PASOS[paso]; if (P.leer && P.leer() === false) return; guardar();
-    if (paso === PASOS.length - 1) { terminarGuia(); toast('¡Listo! Finn está configurado'); } else moverGuia(1);
+    if (paso === PASOS.length - 1) { terminarGuia(); toast('¡Listo! Finno está configurado'); } else moverGuia(1);
   }
 });
 
@@ -1966,7 +2192,7 @@ let _ver = null;
 async function versionApp(){ if (_ver) return _ver; try { if (NATIVO) _ver = (await plugin('App').getInfo()).version; } catch {} return _ver; }
 const cmpVer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
   for (let i = 0; i < 3; i++) if ((x[i]||0) !== (y[i]||0)) return (x[i]||0) - (y[i]||0); return 0; };
-const bloqueActualizacion = () => ACT ? `<div class="alert good"><b>Nueva versión ${esc(ACT.version)} de Finn</b>Tiene mejoras nuevas y tus datos se conservan. <a href="#" class="link" data-a="actualizar-ya">Actualizar ahora</a> · <a href="#" class="link" data-a="ver-act">Novedades</a></div>` : '';
+const bloqueActualizacion = () => ACT ? `<div class="alert good"><b>Nueva versión ${esc(ACT.version)} de Finno</b>Tiene mejoras nuevas y tus datos se conservan. <a href="#" class="link" data-a="actualizar-ya">Actualizar ahora</a> · <a href="#" class="link" data-a="ver-act">Novedades</a></div>` : '';
 let ultimaRevision = 0, estadoAct = 'nada';
 function filaAct(){
   if (ACT) return `<span class="ic" style="background:var(--green)">${svg('descarga')}</span><span class="tx"><b style="color:var(--blue);font-weight:600;white-space:normal">Actualizar a la versión ${esc(ACT.version)}</b><small style="white-space:normal">Toca para ver las novedades e instalar</small></span><span class="chip red">Nueva</span><span class="chev"></span>`;
@@ -2004,13 +2230,13 @@ function hojaActualizacion(){
   <div class="sh-body">
     <div style="text-align:center;padding:20px 0 4px">
       <img src="icon-192.png" alt="" width="76" height="76" style="border-radius:18px;box-shadow:0 6px 18px rgb(0 0 0 / .15)">
-      <div style="font-size:24px;font-weight:700;margin-top:12px">Finn ${esc(ACT.version)}</div>
+      <div style="font-size:24px;font-weight:700;margin-top:12px">Finno ${esc(ACT.version)}</div>
       <div style="color:var(--muted);font-size:15px">Tienes la ${esc(ACT.actual)}</div>
     </div>
     ${notas.length ? `<h2>Novedades</h2><div class="group plain" style="padding:12px 16px;font-size:15px;line-height:1.45">${notas.map(l => `<div>${esc(l.replace(/^[-•]\s*/, '• '))}</div>`).join('')}</div>` : ''}
     <div class="act-prog" id="actProg" hidden><div class="pbar"><i style="width:0%"></i></div><p id="actTxt">Preparando…</p></div>
     <button class="btn" data-a="actualizar">Actualizar ahora</button>
-    <p class="foot">Finn descarga la versión nueva, revisa que llegó completa y abre el instalador de Android: solo toca “Actualizar”. Tus ganancias, gastos y deudas se conservan.</p>
+    <p class="foot">Finno descarga la versión nueva, revisa que llegó completa y abre el instalador de Android: solo toca “Actualizar”. Tus ganancias, gastos y deudas se conservan.</p>
   </div>`);
 }
 plugin('App')?.addListener('resume', () => buscarActualizacion('auto'));
@@ -2064,7 +2290,7 @@ function hojaPresupuestoMes(){
   };
 }
 
-/* ---------- Instalar la actualización dentro de Finn (como Ada) ---------- */
+/* ---------- Instalar la actualización dentro de Finno (como Ada) ---------- */
 let esperandoPermiso = false, instalando = false;
 async function instalarActualizacion(){
   if (!ACT || instalando) return;
@@ -2112,6 +2338,9 @@ document.addEventListener('click', async e => {
   else if (a === 'versiones'){ const u = `https://github.com/${REPO}/releases`; if (NATIVO) location.href = u; else open(u, '_blank', 'noopener'); }
   else if (a === 'guia'){ if (sheet.open) sheet.close(); abrirGuia(); }
   else if (a === 'cierre') hojaCierre();
+  else if (a === 'salario-ok'){ S.ingresos.push({id:uid(), fecha:HOY(), ts:Date.now(), monto:ING().monto, viajes:0, horas:0, nota:'Salario', salario:true});
+    guardar(); render(); toast(`+${$(ING().monto)} 💪`); }
+  else if (a === 'ingreso') hojaIngreso();
   else if (a === 'moto-sw'){ S.config.moto = !TIENE_MOTO(); t.setAttribute('aria-checked', TIENE_MOTO()); guardar(); render();
     toast(TIENE_MOTO() ? 'Moto activada' : 'Listo: sin nada de moto'); }
   else if (a === 'km') hojaKm();
@@ -2121,6 +2350,7 @@ document.addEventListener('click', async e => {
   else if (a === 'moto-item') hojaItemMoto(id);
   else if (a === 'fijo-toggle'){
     const f = S.fijos.find(x=>x.id===id);
+    if (!pagadoFijo(f) && alDiaPorConfig(f)) return toast(`${f.nombre} ya está al día. Sigue el ${fechaCorta(proximoPago(f, true))}`);
     if (pagadoFijo(f)) S.gastos = S.gastos.filter(g => !(g.fijoId===f.id && g.fecha.startsWith(MES())));
     else if (!f.monto) return hojaFijo(f.id);
     else { S.gastos.push({id:uid(), fecha:HOY(), ts:Date.now(), monto:f.monto, sobreId:'fijos', fijoId:f.id, nota:f.nombre}); toast(`${f.nombre}: pagado`); }
@@ -2144,7 +2374,7 @@ document.addEventListener('click', async e => {
     await crearPin(); hojaAjustes();
   }
   else if (a === 'pin-quitar'){
-    if (!await preguntar('¿Quitar el PIN?', 'Cualquiera que tenga tu celular podrá abrir Finn.', 'Quitar')) return;
+    if (!await preguntar('¿Quitar el PIN?', 'Cualquiera que tenga tu celular podrá abrir Finno.', 'Quitar')) return;
     S.config.pin = null; guardar(); hojaAjustes();
   }
 });
@@ -2166,6 +2396,7 @@ document.addEventListener('click', async e => {
   else if (ds.gastoen) hojaGasto(ds.gastoen);
   else if (ds.toggle){
     const d = buscar(ds.toggle);
+    if (!pagadoEsteMes(d) && alDiaPorConfig(d)) return toast(`${d.nombre} ya está al día. Sigue el ${fechaCorta(proximoPago(d, true))}`);
     if (pagadoEsteMes(d)){
       const p = pagosDe(d.id).filter(p=>p.fecha.startsWith(MES())).sort((a,b)=>b.fecha.localeCompare(a.fecha))[0];
       S.pagos = S.pagos.filter(x => x !== p); toast('Pago quitado');
