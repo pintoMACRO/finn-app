@@ -90,7 +90,7 @@
   .meter{height:8px;border-radius:4px;background:rgb(255 255 255 / .18);overflow:hidden;margin-top:12px}
   .meter i{display:block;height:100%;background:#7ee2b8;border-radius:4px}
   .bigring{--p:0;width:76px;height:76px;border-radius:50%;flex:none;display:grid;place-items:center;
-    background:conic-gradient(#7ee2b8 calc(var(--p)*1%), rgb(255 255 255 / .18) 0)}
+    background:conic-gradient(var(--rc, #7ee2b8) calc(var(--p)*1%), rgb(255 255 255 / .18) 0)}
   .bigring span{width:62px;height:62px;border-radius:50%;background:#0a5a41;display:grid;place-items:center;font-weight:700;font-size:16px}
   @media (prefers-color-scheme: dark){ .bigring span{background:#0a3d2d} }
   .actions{display:flex;gap:10px;margin-top:12px}
@@ -516,8 +516,38 @@ function datosDemo(){
 }
 S = DEMO ? datosDemo() : cargar();
 if (DEMO && Q.has('sinmoto')) S.config.moto = false;
-const guardar = () => { if (DEMO) return; localStorage.setItem(KEY, JSON.stringify(S)); clearTimeout(guardar.t); guardar.t = setTimeout(() => programarAvisos(), 1500); };
-guardar();
+const guardar = () => { if (DEMO) return; S.guardado = Date.now(); localStorage.setItem(KEY, JSON.stringify(S)); guardarArchivo();
+  clearTimeout(guardar.t); guardar.t = setTimeout(() => programarAvisos(), 1500); };
+// Al abrir solo se guarda lo que se migró, sin marcarlo como más nuevo (así no le gana a la copia del archivo).
+if (!DEMO) { localStorage.setItem(KEY, JSON.stringify(S)); setTimeout(() => programarAvisos(), 1500); }
+
+/* ---------- Copia segura en un archivo del celular ----------
+   La vista web de Android puede dañar su almacenamiento si la app se cierra de golpe (Android la mata,
+   se instala una actualización…) y desde ahí descarta en silencio lo guardado después. Por eso Finno
+   guarda también un archivo propio: se escribe aparte y se reemplaza de una sola vez (nunca queda a medias).
+   Al abrir se usa la copia más reciente de las dos. */
+const ARCHIVO = 'finno-datos.json', ARCHIVO_TMP = 'finno-datos.tmp';
+function fsNativo(){ const C = window.Capacitor; return C?.isNativePlatform?.() && C.isPluginAvailable('Filesystem') ? C.Plugins.Filesystem : null; }
+let archivoListo = false, colaArchivo = Promise.resolve();
+function guardarArchivo(){
+  const F = fsNativo(); if (!F || DEMO || !archivoListo || !innerWidth) return;   // la WebView oculta (ancho 0) nunca escribe
+  const data = JSON.stringify(S);
+  colaArchivo = colaArchivo.then(async () => {
+    await F.writeFile({path:ARCHIVO_TMP, data, directory:'DATA', encoding:'utf8'});
+    await F.rename({from:ARCHIVO_TMP, to:ARCHIVO, directory:'DATA', toDirectory:'DATA'});
+  }).catch(e => console.warn('Archivo:', e));
+}
+async function cargarArchivo(){
+  const F = fsNativo(); if (!F || DEMO) { archivoListo = true; return false; }
+  let d = null;
+  for (const path of [ARCHIVO, ARCHIVO_TMP]){
+    try { const x = JSON.parse((await F.readFile({path, directory:'DATA', encoding:'utf8'})).data); if (Array.isArray(x?.deudas)) { d = x; break; } } catch {}
+  }
+  archivoListo = true;
+  if (d && (d.guardado || 0) > (S.guardado || 0)) { S = completar(d); localStorage.setItem(KEY, JSON.stringify(S)); return true; }
+  for (let i = 0; i < 90 && !innerWidth; i++) await new Promise(r => requestAnimationFrame(r));
+  guardarArchivo(); return false;
+}
 
 /* ======================= Utilidades ======================= */
 const COP = new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maximumFractionDigits:0});
@@ -608,15 +638,30 @@ const deudasDelMes = () => S.deudas.filter(d => pagadoEsteMes(d) || (!terminada(
 /* ---------- Salario (quincenal o mensual) ---------- */
 const ING = () => S.config.ingreso || {tipo:'diario'};
 const ES_SALARIO = () => ING().tipo === 'salario';
-const diasDePago = () => { const c = ING(), d = c.dias || []; return c.frecuencia === 'mensual' ? [d[0] || 30] : [d[0] || 15, d[1] || 30]; };
+/** Días de pago válidos: 1 a 31; en quincenal, dos días distintos con al menos 10 días entre ellos
+    (así nunca caen en la misma fecha, ni en febrero). Si algo no cuadra se usan 15 y 30. */
+function diasPagoValidos(frecuencia, dias){
+  const d = (dias || []).map(Number).filter(x => x >= 1 && x <= 31);
+  if (frecuencia === 'mensual') return [d[0] || 30];
+  const [a, b] = [d[0] || 15, d[1] || 30].sort((x, y) => x - y);
+  return b - a >= 10 ? [a, b] : [15, 30];
+}
+const diasDePago = () => diasPagoValidos(ING().frecuencia, ING().dias);
 /** Fechas de pago del salario en el mes de ref (si el día no existe, el último del mes). */
 function fechasPago(ref = hoy()){
-  const t = [...new Set(diasDePago().map(d => vencimientoMes({dia:d}, ref).getTime()))].sort((a,b)=>a-b);
-  return t.map(x => new Date(x));
+  return diasDePago().map(d => vencimientoMes({dia:d}, ref)).sort((a, b) => a - b);
 }
 const salarioMes = (ref = hoy()) => ES_SALARIO() ? (ING().monto || 0) * fechasPago(ref).length : 0;
-/** ¿Ya anotó el pago de esa fecha? (cuenta si lo anotó hasta 5 días antes, por si pagan adelantado). */
-const salarioRecibido = f => S.ingresos.some(i => i.salario && i.fecha >= iso(new Date(f.getFullYear(), f.getMonth(), f.getDate() - 5)) && i.fecha <= iso(new Date(f.getFullYear(), f.getMonth(), f.getDate() + 10)));
+/** Fecha de pago más cercana a un día (mira el mes anterior, el mismo y el siguiente). */
+function pagoMasCercano(fechaIso){
+  const f = new Date(fechaIso + 'T00:00'); let mejor = null;
+  for (let m = -1; m <= 1; m++) fechasPago(new Date(f.getFullYear(), f.getMonth() + m, 1)).forEach(x => {
+    if (!mejor || Math.abs(diasEntre(f, x)) < Math.abs(diasEntre(f, mejor))) mejor = x; });
+  return mejor;
+}
+/** ¿Ya anotó el pago de esa fecha? Cada pago anotado cuenta para la fecha de pago más cercana
+    (si pagan adelantado por un fin de semana o festivo, igual cuenta para la quincena correcta). */
+const salarioRecibido = f => S.ingresos.some(i => i.salario && iso(pagoMasCercano(i.fecha)) === iso(f));
 /** Pagos de antes de configurar el salario: no se piden ni se marcan como "sin anotar". */
 const antesDelSalario = f => !!ING().desde && iso(f) < ING().desde;
 /** Último día de pago que ya llegó (hoy incluido). */
@@ -633,6 +678,21 @@ function proximoPagoSalario(){
     if (f) return f;
   }
   return null;
+}
+/** Siguiente día de pago después de hoy (para repartir la plata hasta ese día). */
+function siguientePagoDespuesDeHoy(){
+  const h = hoy();
+  for (let m = 0; m < 3; m++){ const f = fechasPago(new Date(h.getFullYear(), h.getMonth()+m, 1)).find(x => x > h); if (f) return f; }
+  return null;
+}
+/** Plata desde el último pago (no desde el 1 del mes: el pago del 30 alcanza para diciembre).
+    Si ya pasó un día de pago sin anotarlo, se cuenta desde ese día con el salario incluido. */
+function plataDelPeriodo(){
+  const pend = salarioPendiente(), h = HOY();
+  const ult = S.ingresos.filter(i => i.salario && i.fecha <= h).map(i => i.fecha).sort().at(-1);
+  const desde = pend ? iso(pend) : ult || ING().desde || iso(iniMes());
+  const f = arr => suma(arr.filter(x => x.fecha >= desde && x.fecha <= h));
+  return {desde, pend, plata: f(S.ingresos) - f(S.gastos) - f(S.pagos) + (pend ? (ING().monto || 0) : 0)};
 }
 /** Pago de salario que ya llegó (hace máximo 10 días) y no se ha anotado. */
 function salarioPendiente(){
@@ -655,6 +715,8 @@ const textoIngreso = () => { const c = ING();
 
 /* ---------- Presupuesto ---------- */
 function diasLaborables(desde, hasta){   // inclusive
+  // Con salario no importa qué días trabajas: los gastos "por día" cuentan todos los días del mes.
+  if (ES_SALARIO()) return Math.max(0, diasEntre(desde, hasta) + 1);
   let n = 0; const d = new Date(desde);
   while (d <= hasta){ if (S.config.diasTrabajo.includes(d.getDay())) n++; d.setDate(d.getDate()+1); }
   return n;
@@ -663,7 +725,7 @@ const finMes = () => new Date(hoy().getFullYear(), hoy().getMonth()+1, 0);
 const iniMes = () => new Date(hoy().getFullYear(), hoy().getMonth(), 1);
 
 const PERIODOS = [['dia','Día'], ['semana','Semana'], ['quincena','Quincena'], ['mes','Mes']];
-const NOMBRE_PERIODO = {dia:'por día de trabajo', semana:'por semana', quincena:'por quincena', mes:'al mes'};
+const NOMBRE_PERIODO = {get dia(){ return ES_SALARIO() ? 'por día' : 'por día de trabajo'; }, semana:'por semana', quincena:'por quincena', mes:'al mes'};
 /** Cuántas veces cabe el periodo en el mes actual (para pasar un valor a "por mes"). */
 function factorPeriodo(modo){
   if (modo === 'dia') return diasLaborables(iniMes(), finMes());
@@ -755,23 +817,36 @@ function vistaHoy(){
 
   // Con salario: no hay meta por día; lo que importa es el próximo pago y cuánto queda hasta ese día.
   const sal = ES_SALARIO(), prox = sal ? proximoPagoSalario() : null, pend = salarioPendiente();
-  let heroTop, bloqueSalario = '';
+  let heroTop, heroRing, gastadoHoy = 0, cupoHoy = 0, bloqueSalario = '';
   if (sal){
     const esperado = salarioMes(), dp = prox ? diasEntre(h, prox) : 0;
     if (!M.T) { /* sigue el aviso de configurar el presupuesto */ }
     else if (esperado >= M.T) ritmo = `<div class="alert good"><b>✅ Tu salario cubre el mes</b>Con ${$(esperado)} al mes te sobran ${$(esperado - M.T)} después de llenar los sobres. Buena idea: súmalo al ahorro o abona a una deuda.</div>`;
     else ritmo = `<div class="alert bad"><b>⚠️ Tu salario no alcanza por ${$(M.T - esperado)}</b>Necesitas ${$(M.T)} al mes y recibes ${$(esperado)}. Baja algún sobre en Presupuesto o anota ingresos extra con “Me pagaron”.</div>`;
-    const pp = prox ? porPagarHasta(prox) : 0, queda = Math.max(0, M.efectivo - pp), diasQ = Math.max(1, dp);
-    heroTop = `<div><small>Próximo pago</small><div class="big" style="margin-bottom:4px">${prox ? (dp === 0 ? 'Hoy' : fechaCorta(prox)) : '—'}</div>
-        <small>${prox ? (dp === 0 ? 'Hoy es día de pago' : dp === 1 ? 'Mañana' : `En ${dp} días`) + ' · ' + $(ING().monto) : 'Pon tus días de pago en Ajustes'}</small></div>`;
+    // La plata tiene que durar hasta el día antes del siguiente pago (si hoy es día de pago, hasta el otro).
+    const fin = siguientePagoDespuesDeHoy(), dFin = fin ? diasEntre(h, fin) : 1;
+    const antesDeFin = fin ? new Date(fin.getFullYear(), fin.getMonth(), fin.getDate() - 1) : h;
+    const P = plataDelPeriodo(), pp = porPagarHasta(antesDeFin), queda = Math.max(0, P.plata - pp), diasQ = Math.max(1, dFin);
+    // Cupo de hoy: lo que había al empezar el día (antes de los gastos de hoy) repartido en los días que faltan.
+    // Los gastos fijos y las cuotas no cuentan aquí: ya están en "Por pagar".
+    gastadoHoy = suma(S.gastos.filter(g => g.fecha === HOY() && !g.fijoId));
+    cupoHoy = Math.max(0, P.plata - pp + gastadoHoy) / diasQ;
+    const teQueda = cupoHoy - gastadoHoy, usado = cupoHoy ? gastadoHoy / cupoHoy * 100 : (gastadoHoy ? 100 : 0);
+    const rc = usado > 100 ? '#ff8a80' : usado > 80 ? '#ffd27a' : '#7ee2b8';
+    heroTop = `<div><small>Gastado hoy</small><div class="big" style="margin-bottom:4px">${$(gastadoHoy)}</div>
+        <small>${teQueda >= 0 ? `Puedes gastar hoy <b style="opacity:1">${$(cupoHoy)}</b> · te quedan <b style="opacity:1">${$(teQueda)}</b>`
+          : `<b style="opacity:1;color:#ffb4ab">Te pasaste ${$(-teQueda)} hoy</b> · tu cupo era ${$(cupoHoy)}`}</small>
+        <small style="display:block;margin-top:4px">${prox ? 'Próximo pago ' + (dp === 0 ? 'hoy' : `${fechaCorta(prox)} · en ${dp} día${dp === 1 ? '' : 's'}`) : 'Pon tus días de pago en Ajustes'}</small></div>`;
+    heroRing = `<div class="bigring" style="--p:${Math.min(100, usado)};--rc:${rc}" role="img" aria-label="${Math.round(usado)} % de lo que puedes gastar hoy"><span>${Math.round(usado)}%</span></div>`;
     bloqueSalario = `${pend ? `<div class="alert good"><b>💵 ¿Ya te pagaron?</b>Tu pago del ${fechaCorta(pend)} (${$(ING().monto)}) aún no está anotado.
         <a href="#" class="link" data-a="salario-ok">Sí, anotar ${$(ING().monto)}</a> · <a href="#" class="link" data-act="ganancia">Fue otro valor</a></div>` : ''}
-      ${prox ? `<h2>Hasta el ${dp === 0 ? 'próximo pago' : fechaCorta(prox)}</h2>
+      ${fin ? `<h2>Hasta el ${fechaCorta(fin)}</h2>
       <div class="group">
-        <div class="cell">${icoTxt('doc','#5856d6')}<span class="tx"><b>Por pagar</b><small>Cuotas y gastos fijos que vencen antes</small></span><span class="val"><b>${$(pp)}</b></span></div>
-        <div class="cell">${icoTxt('billete','#34c759')}<span class="tx"><b>Para el día a día</b><small>≈ ${$(queda / diasQ)} por día</small></span><span class="val"><b class="${queda > 0 ? 'ok' : 'danger'}">${$(queda)}</b></span></div>
+        <div class="cell">${icoTxt('billete','#0b6e4f')}<span class="tx"><b>Siguiente pago</b><small>${fechaCorta(fin)} · en ${dFin} día${dFin === 1 ? '' : 's'}</small></span><span class="val"><b>${$(ING().monto)}</b></span></div>
+        <div class="cell">${icoTxt('doc','#5856d6')}<span class="tx"><b>Por pagar</b><small>Cuotas y gastos fijos antes del ${fechaCorta(fin)}</small></span><span class="val"><b>${$(pp)}</b></span></div>
+        <div class="cell">${icoTxt('billete','#34c759')}<span class="tx"><b>Para el día a día</b><small>≈ ${$(cupoHoy)} por día</small></span><span class="val"><b class="${queda > 0 ? 'ok' : 'danger'}">${$(queda)}</b></span></div>
       </div>
-      <p class="foot">“Para el día a día” es lo que tienes este mes (recibido menos gastado) menos lo que falta pagar antes del próximo pago.</p>` : ''}`;
+      <p class="foot">“Para el día a día” es la plata desde tu último pago (${fCorta(P.desde)}): lo recibido menos lo gastado, menos lo que falta pagar antes del ${fechaCorta(fin)}.${P.pend ? ` Ya cuenta el pago del ${fechaCorta(P.pend)} que aún no anotas.` : ''}</p>` : ''}`;
   }
 
   return `
@@ -782,7 +857,7 @@ function vistaHoy(){
     <div class="hero-top">
       ${sal ? heroTop : `<div><small>Ganado hoy</small><div class="big" style="margin-bottom:4px">${$(M.Ihoy)}</div>
         <small>${!trabajaHoy ? 'Hoy es día de descanso 😌' : M.metaHoy ? `Meta de hoy: <b style="opacity:1">${$(M.metaHoy)}</b>` : 'Meta del mes cumplida'}</small></div>`}
-      ${sal ? `<div class="bigring" style="--p:${pct(M.I, M.T)}" role="img" aria-label="${Math.round(pct(M.I, M.T))} % del mes cubierto"><span>${Math.round(pct(M.I, M.T))}%</span></div>`
+      ${sal ? heroRing
         : `<div class="bigring" style="--p:${p}" role="img" aria-label="${Math.round(p)} % de la meta de hoy"><span>${Math.round(p)}%</span></div>`}
     </div>
   </section>
@@ -1113,10 +1188,10 @@ function hojaSobre(id){
     <div class="group">
       <div class="field"><label for="sn">Nombre</label><input id="sn" name="nombre" required value="${esc(s.nombre)}" ${auto?'readonly':''} placeholder="Ej. Arriendo"></div>
       ${auto ? `<div class="field"><label>Total del mes</label><input readonly value="${$(m.meta)}"></div>` : `
-      <div class="field"><label for="sm">Calcular por</label><select id="sm" name="modo">${[['dia','Día de trabajo'],['semana','Semana'],['quincena','Quincena'],['mes','Mes']].map(([k,l])=>`<option value="${k}" ${s.modo===k?'selected':''}>${l}</option>`).join('')}</select></div>
+      <div class="field"><label for="sm">Calcular por</label><select id="sm" name="modo">${[['dia', ES_SALARIO() ? 'Día' : 'Día de trabajo'],['semana','Semana'],['quincena','Quincena'],['mes','Mes']].map(([k,l])=>`<option value="${k}" ${s.modo===k?'selected':''}>${l}</option>`).join('')}</select></div>
       <div class="field"><label for="sv">Valor</label><input id="sv" name="monto" inputmode="numeric" value="${s.monto?$(s.monto):''}" placeholder="$ 0"></div>`}
     </div>
-    ${auto ? listaEditableAuto(s.id) : `<p class="foot">Escribe lo que gastas en ese periodo; Finno lo pasa a mes. Este mes trabajas ${diasLaborables(iniMes(), finMes())} días y tiene ${(finMes().getDate()/7).toFixed(1).replace('.',',')} semanas.</p>
+    ${auto ? listaEditableAuto(s.id) : `<p class="foot">Escribe lo que gastas en ese periodo; Finno lo pasa a mes. ${ES_SALARIO() ? `Este mes tiene ${finMes().getDate()} días` : `Este mes trabajas ${diasLaborables(iniMes(), finMes())} días`} y tiene ${(finMes().getDate()/7).toFixed(1).replace('.',',')} semanas.</p>
     <h2>Ícono y color</h2>
     <div class="group"><div class="colors">${Object.keys(ICONOS).map(k=>`<button type="button" data-ico="${k}" aria-pressed="${k===s.icono}" aria-label="${k}" class="ic" style="background:${s.color};display:grid;place-items:center;border-radius:8px">${svg(k)}</button>`).join('')}</div>
       <div class="colors" style="border-top:.5px solid var(--sep)">${COLORES.map(c=>`<button type="button" style="background:${c}" data-color="${c}" aria-pressed="${c===s.color}" aria-label="Color"></button>`).join('')}</div></div>
@@ -1296,7 +1371,8 @@ function leerIngreso(root){
   const d1 = Math.min(31, num(q('#iD1').value)), d2 = Math.min(31, num(q('#iD2').value));
   if (!monto) { toast('Escribe cuánto te pagan'); q('#iS').focus(); return false; }
   if (!d1 || (frecuencia === 'quincenal' && !d2)) { toast('Escribe el día de pago'); return false; }
-  S.config.ingreso = {tipo:'salario', monto, frecuencia, dias: frecuencia === 'mensual' ? [d1] : [d1, d2].sort((a,b)=>a-b), desde: ING().tipo === 'salario' && ING().desde || HOY()};
+  if (frecuencia === 'quincenal' && Math.abs(d1 - d2) < 10) { toast('Los dos pagos deben tener al menos 10 días entre sí'); q('#iD2').focus(); return false; }
+  S.config.ingreso = {tipo:'salario', monto, frecuencia, dias: diasPagoValidos(frecuencia, [d1, d2]), desde: ING().tipo === 'salario' && ING().desde || HOY()};
   return true;
 }
 function hojaIngreso(){
@@ -1321,9 +1397,9 @@ function hojaAjustes(){
     <h2>Tu ingreso</h2>
     <div class="group"><button class="cell" data-a="ingreso">${icoTxt('billete','#34c759')}<span class="tx"><b>${ES_SALARIO() ? 'Tengo salario' : 'Gano por día'}</b><small>${esc(textoIngreso())}</small></span><span class="chev"></span></button></div>
     <p class="foot">Si te pagan un salario quincenal o mensual, Finno te muestra tu próximo pago y cuánto te queda hasta ese día.</p>
-    <h2>Días que trabajas</h2>
+    ${ES_SALARIO() ? '' : `<h2>Días que trabajas</h2>
     <div class="group"><div class="days">${[1,2,3,4,5,6,0].map(d=>`<button type="button" data-dia="${d}" aria-pressed="${S.config.diasTrabajo.includes(d)}" aria-label="${SEMANA[d]}">${DIAS[d]}</button>`).join('')}</div></div>
-    <p class="foot">Finno usa estos días para calcular ${ES_SALARIO() ? 'los gastos que van por día' : 'tu meta diaria'}${TIENE_MOTO() ? ' y la gasolina del mes' : ''}.</p>
+    <p class="foot">Finno usa estos días para calcular tu meta diaria${TIENE_MOTO() ? ' y la gasolina del mes' : ''}.</p>`}
     <h2>Moto</h2>
     <div class="group"><button class="cell" data-a="moto-sw" role="switch" aria-checked="${TIENE_MOTO()}">${icoTxt('moto','#30b0c7')}<span class="tx"><b>Tengo moto</b></span><span class="sw" aria-hidden="true"></span></button></div>
     <p class="foot">Si la apagas, Finno quita la pestaña Moto, los sobres de gasolina y mantenimiento y los avisos del SOAT. Lo que ya anotaste de la moto se guarda por si la vuelves a prender.</p>
@@ -2018,7 +2094,7 @@ async function importarExcel(file){
     const fr = /mens/.test(normal(aj['frecuencia de pago'])) ? 'mensual' : 'quincenal';
     const dd = String(aj['dias de pago'] ?? '').match(/\d+/g)?.map(Number).filter(x => x >= 1 && x <= 31) || [];
     const monto = numX(aj['valor de cada pago']);
-    S.config.ingreso = {tipo:'salario', monto: monto || ING().monto || 0, frecuencia: fr, dias: fr === 'mensual' ? [dd[0] || 30] : [dd[0] || 15, dd[1] || 30], desde: ING().desde || HOY()};
+    S.config.ingreso = {tipo:'salario', monto: monto || ING().monto || 0, frecuencia: fr, dias: diasPagoValidos(fr, dd), desde: ING().desde || HOY()};
   } else if (ti.startsWith('por') || ti.startsWith('dia')) S.config.ingreso = {...ING(), tipo:'diario'};
   if (!vacio(aj['ganancia por dia'])) S.config.ingresoDia = numX(aj['ganancia por dia']);
   const tm = normal(aj['tengo moto']); if (tm.startsWith('n')) S.config.moto = false; else if (tm.startsWith('s')) S.config.moto = true;
@@ -2082,7 +2158,7 @@ const PASOS = [
     activar: () => activarIngreso(guia),
     leer: () => leerIngreso(guia) ? undefined : false,
   },
-  { titulo:'¿Qué días trabajas?', texto: () => ES_SALARIO() ? 'Con esto calculo los gastos que van por día de trabajo (transporte, almuerzo…).' : `Con esto calculo tu meta de cada día${TIENE_MOTO() ? ' y la gasolina del mes' : ''}.`, icono: () => ['estrella','#ff9500'],
+  { si: () => !ES_SALARIO(), titulo:'¿Qué días trabajas?', texto: () => `Con esto calculo tu meta de cada día${TIENE_MOTO() ? ' y la gasolina del mes' : ''}.`, icono: () => ['estrella','#ff9500'],
     html: () => `<div class="group"><div class="days">${[1,2,3,4,5,6,0].map(d => `<button type="button" data-dia="${d}" aria-pressed="${S.config.diasTrabajo.includes(d)}" aria-label="${SEMANA[d]}">${DIAS[d]}</button>`).join('')}</div></div>
       <p class="g-eq" id="gEq"></p>`,
     activar: () => { const eq = () => { const n = guia.querySelectorAll('[data-dia][aria-pressed="true"]').length; guia.querySelector('#gEq').textContent = `${n} día${n===1?'':'s'} por semana`; };
@@ -2261,7 +2337,7 @@ function hojaPresupuestoMes(){
   abrir(`<form id="fPres">
   <div class="sh-head"><button type="button" data-close>Cancelar</button><h3 id="sheetTitle">Presupuesto del mes</h3><button class="save" type="submit">Guardar</button></div>
   <div class="sh-body">
-    <div class="kv"><div><small>Necesitas al mes</small><b id="pTot"></b></div><div><small>Días de trabajo</small><b>${diasLaborables(iniMes(), finMes())}</b></div></div>
+    <div class="kv"><div><small>Necesitas al mes</small><b id="pTot"></b></div><div><small>${ES_SALARIO() ? 'Días del mes' : 'Días de trabajo'}</small><b>${diasLaborables(iniMes(), finMes())}</b></div></div>
     <h2>Lo que tú decides</h2>
     <div class="group">${editables.map(x => `<div class="pres">
       <div class="pres-top">${icoSobre(x)}<span class="tx"><b>${esc(x.nombre)}</b><small data-eq="${x.id}"></small></span></div>
@@ -2442,6 +2518,7 @@ document.addEventListener('click', async e => {
 let tt; function toast(m){ vibrar(); const el=document.getElementById('toast'); el.textContent=m; el.classList.add('show'); clearTimeout(tt); tt=setTimeout(()=>el.classList.remove('show'),1800) }
 
 render();
+cargarArchivo().then(cambio => { if (cambio) { render(); programarAvisos(); } });
 if (Q.get('abrir') === 'ganancia') hojaGanancia();
 if (Q.get('abrir') === 'gasto') hojaGasto();
 if (Q.get('abrir') === 'sobre') hojaSobre('moto');

@@ -1,6 +1,6 @@
 {
   "name": "finn",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "description": "Finno: ganancias del día, presupuesto y deudas (app Android hecha con Capacitor)",
   "scripts": {
