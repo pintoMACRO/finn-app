@@ -99,9 +99,12 @@ def crear(deudas, salida):
 
     hoja(wb, 'Ajustes', ['Dato', 'Valor'], [26, 26],
          [['Días que trabajas', 'L, M, X, J, V, S'], ['Meta de ahorro', 'Fondo de emergencia'],
-          ['Quiero juntar', None], ['Ya tengo ahorrado', None]], {'B': '@'},
-         'Días: L M X J V S D, separados por coma.')
+          ['Quiero juntar', None], ['Ya tengo ahorrado', None], ['Tengo moto', 'Sí']], {'B': '@'},
+         'Días: L M X J V S D, separados por coma. "Tengo moto": No quita todo lo de la moto.')
     wb['Ajustes']['B4'].number_format = wb['Ajustes']['B5'].number_format = PESOS
+    dv3 = DataValidation(type='list', formula1='"Sí,No"', allow_blank=True)
+    wb['Ajustes'].add_data_validation(dv3)
+    dv3.add('B6')
     wb.save(salida)
     print('Creado:', salida)
 
