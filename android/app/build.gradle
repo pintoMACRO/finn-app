@@ -32,7 +32,9 @@ android {
             signingConfig signingConfigs.finn
         }
         release {
+            // Misma llave que siempre (debug.keystore en el PC): se instala encima sin perder datos.
             signingConfig signingConfigs.finn
+            debuggable false
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

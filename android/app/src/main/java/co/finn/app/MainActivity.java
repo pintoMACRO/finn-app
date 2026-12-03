@@ -11,6 +11,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ActualizadorPlugin.class);
         // Plugin propio: tema claro / oscuro elegido en Ajustes.
         registerPlugin(TemaPlugin.class);
+        // Plugin propio: cifra los datos guardados con una llave del celular (Android Keystore).
+        registerPlugin(BovedaPlugin.class);
         super.onCreate(savedInstanceState);
         // Sin barra de desplazamiento: era la línea gris que se veía a la derecha al abrir.
         if (getBridge() != null && getBridge().getWebView() != null) {

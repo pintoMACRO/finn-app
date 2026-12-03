@@ -63,8 +63,13 @@ npm run web        # abre la app en http://localhost:5173
 Para generar el APK:
 
 ```bash
-npm run apk        # queda en android/app/build/outputs/apk/debug/app-debug.apk
+npm run apk        # versión release firmada con la llave de siempre: android/app/build/outputs/apk/release/app-release.apk
+npm test           # pruebas de seguridad (PIN, copias, Excel, bóveda)
 ```
+
+En la app de Android los datos se guardan cifrados con una llave del celular (Android Keystore, plugin `Boveda`). La versión web los guarda sin cifrar en el navegador.
+
+> **Importante:** nunca publiques una versión que no sepa leer el formato de la Bóveda (`{"cifrado":1,"datos":…}`). Una versión así vería los datos como vacíos y la persona creería que los perdió. Cualquier versión nueva debe seguir trayendo `BovedaPlugin` y la lectura de datos cifrados.
 
 Los íconos y la pantalla de inicio se editan en `assets/` y se regeneran con `npx capacitor-assets generate --android`.
 

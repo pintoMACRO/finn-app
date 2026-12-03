@@ -21,7 +21,9 @@
   // Tema (Automático · Claro · Oscuro · Atardecer) antes de pintar nada, para que no parpadee.
   // Atardecer es un tema oscuro con otros colores: lleva las dos clases y reusa todo lo del oscuro.
   (function () {
-    var t = 'auto'; try { t = JSON.parse(localStorage.getItem('finn-v1')).config.tema || 'auto'; } catch (e) {}
+    // El tema va en su propia llave (los datos pueden estar cifrados); si no está, se lee como antes.
+    var t = localStorage.getItem('finn-tema') || 'auto';
+    if (!localStorage.getItem('finn-tema')) try { t = JSON.parse(localStorage.getItem('finn-v1')).config.tema || 'auto'; } catch (e) {}
     var m = matchMedia('(prefers-color-scheme: dark)');
     function aplicar() {
       var a = t === 'atardecer';
@@ -31,6 +33,7 @@
       var tc = document.querySelector('meta[name=theme-color]'); if (tc) tc.content = a ? '#1a0f2e' : o ? '#000000' : '#f2f2f7';
       window.TEMA_OSCURO = o;
       window.TEMA_FONDO = a ? '#1a0f2e' : null;
+      window.TEMA_ACTUAL = t;
     }
     aplicar(); m.addEventListener('change', function () { aplicar(); window.alCambiarTema && window.alCambiarTema(); });
     window.ponerTema = function (n) { t = n; aplicar(); };
@@ -279,6 +282,8 @@
   .keypad button:active{background:color-mix(in srgb,var(--brand) 22%,var(--fill));transform:scale(.9);transition:background 0s,transform .06s}
   .keypad .blank,.keypad .blank:active{background:none;-webkit-backdrop-filter:none;backdrop-filter:none}
   .keypad .blank{font-size:17px;color:var(--blue)}
+  .keypad.espera button:not([data-k="x"]){opacity:.35;transition:opacity .3s}
+  .keypad.espera button:not([data-k="x"]):active{transform:none;background:color-mix(in srgb,var(--fill) 85%,transparent)}
   .keypad .blank svg{width:30px;height:30px;fill:none;stroke:var(--ink);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
   .lk.entra .lk-ic{animation:pinIc .7s cubic-bezier(.34,1.56,.64,1) both}
   .lk.entra .lk-t,.lk.entra .dots{animation:subeIn .55s cubic-bezier(.2,.9,.3,1) .12s both}
@@ -448,6 +453,7 @@
 <dialog id="guia" aria-label="Configuración de Finno"></dialog>
 <div class="toast" id="toast" role="status"></div>
 
+<script src="seguridad.js"></script>
 <script>
 /* ======================= Datos ======================= */
 const KEY = 'finn-v1';
@@ -532,8 +538,13 @@ function completar(d){
 }
 
 let S;
+/* Estado del guardado. En la app de Android los datos van cifrados con la Bóveda (llave del celular, Android Keystore):
+   se abren al arrancar (prepararDatos) y mientras tanto no se guarda ni se programa nada. */
+let cifradoPendiente = null, datosListos = true, datosBloqueados = false, usarBoveda = false;
 function cargar(){
   try {
+    const a = FinnoSeg.abrirSobre(localStorage.getItem(KEY));
+    if (a?.cifrado) { cifradoPendiente = a.datos; const s = SEMILLA(); s.config.tema = localStorage.getItem('finn-tema') || 'auto'; return s; }
     const d = JSON.parse(localStorage.getItem(KEY));
     if (d) return completar(d);
     const viejo = JSON.parse(localStorage.getItem('mis-deudas-v1'));   // versión anterior "Mis Deudas"
@@ -605,11 +616,13 @@ function datosDemo(){
   return s;
 }
 S = DEMO ? datosDemo() : cargar();
+datosListos = !cifradoPendiente;
 if (DEMO && Q.has('sinmoto')) S.config.moto = false;
-const guardar = () => { if (DEMO) return; S.guardado = Date.now(); localStorage.setItem(KEY, JSON.stringify(S)); guardarArchivo();
-  clearTimeout(guardar.t); guardar.t = setTimeout(() => programarAvisos(), 1500); };
+const guardar = () => { if (DEMO || !datosListos || datosBloqueados) return Promise.resolve(); S.guardado = Date.now(); const p = escribirDatos();
+  clearTimeout(guardar.t); guardar.t = setTimeout(() => programarAvisos(), 1500); return p; };
 // Al abrir solo se guarda lo que se migró, sin marcarlo como más nuevo (así no le gana a la copia del archivo).
-if (!DEMO) { localStorage.setItem(KEY, JSON.stringify(S)); setTimeout(() => programarAvisos(), 1500); }
+// En la app de Android esto lo hace prepararDatos, después de decidir qué copia usar.
+if (!DEMO && datosListos && !window.Capacitor?.isNativePlatform?.()) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} setTimeout(() => programarAvisos(), 1500); }
 
 /* ---------- Copia segura en un archivo del celular ----------
    La vista web de Android puede dañar su almacenamiento si la app se cierra de golpe (Android la mata,
@@ -619,24 +632,131 @@ if (!DEMO) { localStorage.setItem(KEY, JSON.stringify(S)); setTimeout(() => prog
 const ARCHIVO = 'finno-datos.json', ARCHIVO_TMP = 'finno-datos.tmp';
 function fsNativo(){ const C = window.Capacitor; return C?.isNativePlatform?.() && C.isPluginAvailable('Filesystem') ? C.Plugins.Filesystem : null; }
 let archivoListo = false, colaArchivo = Promise.resolve();
-function guardarArchivo(){
-  const F = fsNativo(); if (!F || DEMO || !archivoListo || !innerWidth) return;   // la WebView oculta (ancho 0) nunca escribe
-  const data = JSON.stringify(S);
-  colaArchivo = colaArchivo.then(async () => {
+function guardarArchivo(data = JSON.stringify(S)){
+  const F = fsNativo(); if (!F || DEMO || !archivoListo || !innerWidth) return colaArchivo;   // la WebView oculta (ancho 0) nunca escribe
+  return colaArchivo = colaArchivo.then(async () => {
     await F.writeFile({path:ARCHIVO_TMP, data, directory:'DATA', encoding:'utf8'});
     await F.rename({from:ARCHIVO_TMP, to:ARCHIVO, directory:'DATA', toDirectory:'DATA'});
   }).catch(e => console.warn('Archivo:', e));
 }
-async function cargarArchivo(){
-  const F = fsNativo(); if (!F || DEMO) { archivoListo = true; return false; }
-  let d = null;
+/* ---------- Bóveda: datos cifrados en el celular ----------
+   Se cifran con una llave que vive en el celular (Android Keystore) y no se puede sacar de él.
+   Cada guardado va en fila (nunca uno viejo encima de uno nuevo). En la versión web los datos siguen como siempre. */
+function boveda(){ const C = window.Capacitor; return C?.isNativePlatform?.() && C.isPluginAvailable('Boveda') ? C.Plugins.Boveda : null; }
+const cifrarTxt = async texto => (await boveda().cifrar({texto})).datos;
+const descifrarTxt = async datos => (await boveda().descifrar({datos})).texto;
+const escritor = FinnoSeg.crearEscritor(async texto => {
+  let t = texto;
+  if (usarBoveda) {
+    try { t = FinnoSeg.envolver(await cifrarTxt(texto)); }
+    catch { try { t = FinnoSeg.envolver(await cifrarTxt(texto)); }
+      catch { t = texto; console.warn('Bóveda: esta vez se guardó sin cifrar'); } }   // nunca perder datos
+  }
+  guardarLocal(t);                                       // si el celular está lleno, igual se escribe el archivo
+  await guardarArchivo(t);
+});
+function guardarLocal(t){
+  try { localStorage.setItem(KEY, t); localStorage.removeItem('finn-v1-ilegible'); return true; }
+  catch (e) { console.warn('localStorage:', e?.name); return false; }
+}
+/** Escribe S tal cual (sin cambiar la fecha de guardado) en el celular y en el archivo. */
+function escribirDatos(){
+  const texto = FinnoSeg.bienFormado(JSON.stringify(S));
+  if (!usarBoveda) { guardarLocal(texto); return guardarArchivo(texto); }
+  return escritor.guardar(texto).catch(e => console.warn('Guardar:', e?.message));
+}
+/** Activa la bóveda solo si cifrar y descifrar los datos completos devuelve exactamente lo mismo. */
+async function activarBoveda(){
+  if (!boveda() || usarBoveda) return;
+  if (await FinnoSeg.migrarACifrado(FinnoSeg.bienFormado(JSON.stringify(S)), cifrarTxt, descifrarTxt)) usarBoveda = true;
+  else console.warn('Bóveda: no disponible, los datos siguen como antes');
+}
+/** Descifra con 3 intentos y una pausa corta (el Keystore a veces tarda al arrancar). Si no se puede, lanza error. */
+async function descifrarConReintentos(datos){
+  let error;
+  for (let i = 0; i < 3; i++) {
+    try { if (!boveda()) throw new Error('Sin bóveda'); return await descifrarTxt(datos); }
+    catch (e) { error = e; if (i < 2) await new Promise(r => setTimeout(r, 300)); }
+  }
+  throw error;
+}
+/** Convierte lo guardado en una copia para FinnoSeg.elegirCopia: ninguna, plana, cifrada-ok o ilegible. */
+async function leerCopia(txt, exigeDeudas){
+  const a = FinnoSeg.abrirSobre(txt);
+  if (!a) return {estado:'ninguna'};
+  if (!a.cifrado) return !exigeDeudas || Array.isArray(a.d.deudas) ? {estado:'plana', fecha:a.d.guardado || 0, datos:a.d} : {estado:'ninguna'};
+  try { const d = JSON.parse(await descifrarConReintentos(a.datos)); if (Array.isArray(d?.deudas)) return {estado:'cifrada-ok', fecha:d.guardado || 0, datos:d}; } catch {}
+  return {estado:'ilegible', crudo:txt};            // existe pero no se pudo abrir: nunca se toma como "sin datos"
+}
+/** Lee el archivo propio (cifrado o de una versión anterior). */
+async function leerArchivo(){
+  const F = fsNativo(); if (!F) return {estado:'ninguna'};
   for (const path of [ARCHIVO, ARCHIVO_TMP]){
-    try { const x = JSON.parse((await F.readFile({path, directory:'DATA', encoding:'utf8'})).data); if (Array.isArray(x?.deudas)) { d = x; break; } } catch {}
+    let txt; try { txt = (await F.readFile({path, directory:'DATA', encoding:'utf8'})).data; } catch { continue; }   // no existe
+    const c = await leerCopia(txt, true);
+    if (c.estado !== 'ninguna') return c;
+  }
+  return {estado:'ninguna'};
+}
+let copiasIlegibles = null;
+/** Al arrancar: abre las dos copias (celular y archivo), elige con FinnoSeg.elegirCopia y pasa los datos viejos a la bóveda.
+    Si alguna copia existe y no se puede leer, no se escribe nada hasta que la persona decida. */
+async function prepararDatos(){
+  if (DEMO) { archivoListo = true; return false; }
+  let crudoLocal = null; try { crudoLocal = localStorage.getItem(KEY); } catch {}
+  const local = await leerCopia(crudoLocal, false), archivo = await leerArchivo();
+  const r = FinnoSeg.elegirCopia({local, archivo});
+  if (r.accion === 'ilegible') {
+    copiasIlegibles = {local: local.estado === 'ilegible' ? local.crudo : null, archivo: archivo.estado === 'ilegible' ? archivo.crudo : null};
+    datosBloqueados = true; datosListos = false; pantallaDatosIlegibles(); return false;
   }
   archivoListo = true;
-  if (d && (d.guardado || 0) > (S.guardado || 0)) { S = completar(d); localStorage.setItem(KEY, JSON.stringify(S)); return true; }
+  let cambio = false;
+  const usar = r.fuente === 'local' ? local : r.fuente === 'archivo' ? archivo : null;
+  if (usar && (usar === archivo || usar.estado === 'cifrada-ok')) { S = completar(usar.datos); cambio = true; }
+  if (usar?.estado === 'cifrada-ok') usarBoveda = true;
+  datosListos = true;
   for (let i = 0; i < 90 && !innerWidth; i++) await new Promise(r => requestAnimationFrame(r));
-  guardarArchivo(); return false;
+  if (!innerWidth) return cambio;                       // la WebView oculta no escribe nada
+  await activarBoveda();                                // datos de una versión anterior: se cifran aquí
+  try { localStorage.setItem('finn-tema', S.config.tema || 'auto'); } catch {}
+  await escribirDatos();
+  try { if (localStorage.getItem(KEY) && localStorage.getItem('mis-deudas-v1')) localStorage.removeItem('mis-deudas-v1'); } catch {}   // ya migrado
+  return cambio;
+}
+/** Si los datos no se pueden abrir nunca se empieza en blanco: se ofrece restaurar una copia. */
+function pantallaDatosIlegibles(){
+  lock.innerHTML = `<div class="lk entra" style="padding:0 24px;text-align:center">
+    <div class="lk-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><path d="M12 15v2.5"/></svg></div>
+    <p class="lk-t">No pudimos abrir tus datos</p>
+    <p style="color:var(--muted);font-size:15px;line-height:1.4;margin:8px 0 20px">Tus datos siguen guardados en el celular, pero Finno no logró leerlos. Intenta de nuevo o restaura una copia de seguridad (.json).</p>
+    <button class="btn" data-r="reintentar" style="width:100%">Intentar de nuevo</button>
+    <label class="btn ghost" style="width:100%;cursor:pointer;display:block">Restaurar una copia…<input type="file" accept="application/json" id="impErr" hidden></label></div>`;
+  if (!lock.open) modal(lock);
+  lock.onclick = e => { if (e.target.closest('[data-r="reintentar"]')) location.reload(); };
+  lock.querySelector('#impErr').onchange = async e => {
+    const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+    let d; try { d = FinnoSeg.validarCopia(JSON.parse(await file.text()), opcionesCopia()); } catch (err) { return toast(err instanceof SyntaxError ? 'Archivo no válido' : err.message); }
+    if (!await preguntar('¿Restaurar esta copia?', `Finno empezará con los datos de ${fechaCopia(d)}.`, 'Restaurar')) return;
+    // Lo que no se pudo leer se guarda aparte (en un archivo, no en el almacenamiento de la app) antes de reemplazarlo.
+    const F = fsNativo();
+    if (F && copiasIlegibles) try {
+      if (copiasIlegibles.archivo) await F.writeFile({path:'finno-datos-ilegible.json', data:copiasIlegibles.archivo, directory:'DATA', encoding:'utf8'});
+      if (copiasIlegibles.local && copiasIlegibles.local !== copiasIlegibles.archivo)
+        await F.writeFile({path:'finno-datos-ilegible-celular.json', data:copiasIlegibles.local, directory:'DATA', encoding:'utf8'});
+    } catch { return toast('No pude guardar aparte los datos actuales. No se cambió nada.'); }
+    S = completar({...SEMILLA(), ...d}); datosBloqueados = false; datosListos = true; archivoListo = true; usarBoveda = false;
+    await activarBoveda(); await guardar(); await cerrarLock(); aplicarTema(); render(); toast('Copia restaurada');
+  };
+}
+const opcionesCopia = () => ({colores: COLORES, iconos: Object.keys(ICONOS)});
+const fechaCopia = d => { const f = d.guardado ? new Date(d.guardado) : null;
+  return f && !isNaN(f) ? `la copia del ${f.getDate()} de ${MESES[f.getMonth()]} de ${f.getFullYear()}` : 'esta copia'; };
+/** Antes de importar se guarda lo actual (cifrado si la bóveda está activa). Si no se puede, no se importa. */
+async function respaldoAntesDeImportar(){
+  const texto = FinnoSeg.bienFormado(JSON.stringify(S)), F = fsNativo();
+  if (F) await F.writeFile({path:'finno-respaldo-antes-de-importar.json', data: usarBoveda ? FinnoSeg.envolver(await cifrarTxt(texto)) : texto, directory:'DATA', encoding:'utf8'});
+  else localStorage.setItem('finn-respaldo', texto);
 }
 
 /* ======================= Utilidades ======================= */
@@ -644,6 +764,8 @@ const COP = new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maxim
 const $ = m => COP.format(Math.round(m||0));
 const num = v => Number(String(v).replace(/[^\d]/g,'')) || 0;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Defensa extra al pintar: colores solo #hex e ids escapados (aunque vengan de un archivo importado).
+const colorSeguro = FinnoSeg.colorSeguro, attr = FinnoSeg.attr;
 const hoy = () => { const d=new Date(); d.setHours(0,0,0,0); return d };
 const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
@@ -989,10 +1111,10 @@ const FABS = {
 let ACT = null;   // actualización disponible {version, notas, url}
 let TAB = Q.get('tab') || 'hoy', SEG = Q.get('seg') || 'mes', obs;
 const app = document.getElementById('app');
-const icono = d => `<span class="ic letter" style="background:${d.color};border-radius:50%">${esc(ini(d.nombre))}</span>`;
-const icoSobre = s => `<span class="ic" style="background:${s.color}">${svg(s.icono)}</span>`;
+const icono = d => `<span class="ic letter" style="background:${colorSeguro(d.color)};border-radius:50%">${esc(ini(d.nombre))}</span>`;
+const icoSobre = s => `<span class="ic" style="background:${colorSeguro(s.color)}">${svg(s.icono)}</span>`;
 const LIBRE = {icono:'estrella', color:'#34c759', nombre:'Otros'};
-const icoTxt = (k,c) => `<span class="ic" style="background:${c}">${svg(k)}</span>`;
+const icoTxt = (k,c) => `<span class="ic" style="background:${colorSeguro(c)}">${svg(k)}</span>`;
 
 /** "cuotas, gastos fijos y ahorro": lo que incluye la meta (solo lo que tiene valor). */
 function quéCubre(){
@@ -1080,7 +1202,7 @@ function vistaHoy(){
     </div>
   </section>
 
-  ${urgentes.map(d=>`<div class="alert bad"><b>${esc(d.nombre)}: ${estado(d).t.toLowerCase()}</b>Cuota de ${$(conCompras(d) ? comprasDelMes(d).filter(c => !compraPagadaMes(d, c)).reduce((a, c) => a + c.valorCuota, 0) : d.cuota)}. <a href="#" class="link" data-ver="${d.id}">Ver deuda</a></div>`).join('')}
+  ${urgentes.map(d=>`<div class="alert bad"><b>${esc(d.nombre)}: ${estado(d).t.toLowerCase()}</b>Cuota de ${$(conCompras(d) ? comprasDelMes(d).filter(c => !compraPagadaMes(d, c)).reduce((a, c) => a + c.valorCuota, 0) : d.cuota)}. <a href="#" class="link" data-ver="${attr(d.id)}">Ver deuda</a></div>`).join('')}
   ${bloqueActualizacion()}
   ${bloqueBienvenida()}
   ${bloqueRecordatorios()}
@@ -1098,10 +1220,10 @@ function vistaHoy(){
 
   <h2>Movimientos de hoy</h2>
   ${movs.length ? `<div class="group">${movs.map(m=>{
-    if (m.tipo==='in') return `<div class="cell">${icoTxt('billete','#34c759')}<span class="tx"><b>${m.salario ? 'Pago de salario' : sal ? 'Ingreso extra' : 'Ganancia'}</b><small>${[m.viajes?m.viajes+' viajes':'', m.horas?m.horas+' h':'', esc(m.nota)].filter(Boolean).join(' · ')}</small></span><span class="val"><b class="ok">+${$(m.monto)}</b></span><button class="danger" data-borraring="${m.id}" aria-label="Borrar" style="font-size:20px;padding-left:6px">×</button></div>`;
+    if (m.tipo==='in') return `<div class="cell">${icoTxt('billete','#34c759')}<span class="tx"><b>${m.salario ? 'Pago de salario' : sal ? 'Ingreso extra' : 'Ganancia'}</b><small>${[m.viajes?m.viajes+' viajes':'', m.horas?m.horas+' h':'', esc(m.nota)].filter(Boolean).join(' · ')}</small></span><span class="val"><b class="ok">+${$(m.monto)}</b></span><button class="danger" data-borraring="${attr(m.id)}" aria-label="Borrar" style="font-size:20px;padding-left:6px">×</button></div>`;
     if (m.tipo==='pago'){ const d=S.deudas.find(x=>x.id===m.deudaId); return `<div class="cell">${d?icono(d):''}<span class="tx"><b>Pago ${esc(d?.nombre)}</b></span><span class="val"><b>−${$(m.monto)}</b></span></div>`; }
     const s = S.sobres.find(x=>x.id===m.sobreId) || {...LIBRE, color:'#8e8e93', nombre:'Otros'};
-    return `<div class="cell">${icoSobre(s)}<span class="tx"><b>${esc(s.nombre)}</b><small>${esc(m.nota)}</small></span><span class="val"><b>−${$(m.monto)}</b></span><button class="danger" data-borrargasto="${m.id}" aria-label="Borrar" style="font-size:20px;padding-left:6px">×</button></div>`;
+    return `<div class="cell">${icoSobre(s)}<span class="tx"><b>${esc(s.nombre)}</b><small>${esc(m.nota)}</small></span><span class="val"><b>−${$(m.monto)}</b></span><button class="danger" data-borrargasto="${attr(m.id)}" aria-label="Borrar" style="font-size:20px;padding-left:6px">×</button></div>`;
   }).join('')}</div>` : `<div class="group plain"><div class="cell"><span class="tx"><small style="white-space:normal">${sal ? 'Aún no registras nada hoy. Anota tus gastos con “Gasté” y tu salario con “Me pagaron”.' : 'Aún no registras nada hoy. Al terminar la jornada toca el botón verde “Gané”.'}</small></span></div></div>`}
   ${bloqueCierre()}`;
 }
@@ -1141,9 +1263,9 @@ function vistaPresupuesto(){
 
   <h2>De dónde sale</h2>
   <div class="group">${M.sobres.map(s => { const a = avanceSobre(s), p = a.total ? pct(a.hecho, a.total) : 0, pasado = a.total && a.hecho > a.total && !['deudas','fijos'].includes(s.id);
-    return `<button class="cell" data-sobre="${s.id}">${icoSobre(s)}
+    return `<button class="cell" data-sobre="${attr(s.id)}">${icoSobre(s)}
       <span class="tx"><b>${esc(s.nombre)}</b><small class="wrap ${pasado ? 'danger' : ''}">${subSobre(s)}</small>
-        <span class="pbar" style="--c:${pasado ? 'var(--red)' : s.color}"><i style="width:${p}%"></i></span></span>
+        <span class="pbar" style="--c:${pasado ? 'var(--red)' : colorSeguro(s.color)}"><i style="width:${p}%"></i></span></span>
       <span class="val"><b>${$(s.meta)}</b><small>al mes</small></span><span class="chev"></span></button>`; }).join('')}
     <div class="cell total"><span class="tx"><b>Total que necesitas</b></span><span class="val"><b>${$(M.T)}</b></span></div>
   </div>
@@ -1203,7 +1325,7 @@ function hojaComo(){
 
 function celdaDeuda(d){
   const e = estado(d), r = cuotasRestantes(d);
-  return `<button class="cell" data-ver="${d.id}">
+  return `<button class="cell" data-ver="${attr(d.id)}">
     ${icono(d)}
     <span class="tx"><b>${esc(d.nombre)}</b><small><span class="chip ${e.c}">${e.t}</span> ${r!==null && r>0 ? `· ${r} cuota${r>1?'s':''}` : ''}</small></span>
     <span class="val"><b>${d.cuota ? $(d.cuota) : '—'}</b><small>${saldoRestante(d)!==null ? 'Saldo '+$(saldoRestante(d)) : FREC_TXT[frecDe(d)]}</small></span>
@@ -1218,20 +1340,20 @@ function filaMes(d){
   const parcial = !on && !conCompras(d) && pagosPorMes(d) > 1 && pagosMes(d).length > 0;
   const extra = [frecCorta(d), parcial ? `${pagosMes(d).length} de ${pagosPorMes(d)} pagos` : ''].filter(Boolean).join(' · ');
   const check = toca || on || auto
-    ? `<button class="check ${on||auto?'on':''} ${auto?'auto':''} ${parcial?'medio':''}" data-toggle="${d.id}" aria-pressed="${on||auto}" aria-label="${auto ? esc(d.nombre)+' ya está al día este mes' : 'Marcar '+esc(d.nombre)+' como pagada'}">${on||auto?'✓':''}</button>`
+    ? `<button class="check ${on||auto?'on':''} ${auto?'auto':''} ${parcial?'medio':''}" data-toggle="${attr(d.id)}" aria-pressed="${on||auto}" aria-label="${auto ? esc(d.nombre)+' ya está al día este mes' : 'Marcar '+esc(d.nombre)+' como pagada'}">${on||auto?'✓':''}</button>`
     : `<span class="check off" aria-hidden="true"></span>`;
   return `<div class="cell">${check}
-    <button class="tx" style="text-align:left" data-ver="${d.id}"><b>${esc(d.nombre)}</b><small>${d.dia && !e.f && toca ? 'Día '+d.dia+' · ' : ''}<span class="chip ${e.c}">${e.t}</span>${extra ? ' · ' + esc(extra) : ''}</small></button>
-    <button class="val" ${conCompras(d) ? `data-ver="${d.id}"` : `data-editar="${d.id}"`} aria-label="Editar ${esc(d.nombre)}"><b>${toca ? $(cuotaEsteMes(d)) : d.cuota ? $(d.cuota) : '—'}</b><small class="link">${conCompras(d) ? 'Ver' : 'Editar'}</small></button></div>`;
+    <button class="tx" style="text-align:left" data-ver="${attr(d.id)}"><b>${esc(d.nombre)}</b><small>${d.dia && !e.f && toca ? 'Día '+d.dia+' · ' : ''}<span class="chip ${e.c}">${e.t}</span>${extra ? ' · ' + esc(extra) : ''}</small></button>
+    <button class="val" ${conCompras(d) ? `data-ver="${attr(d.id)}"` : `data-editar="${attr(d.id)}"`} aria-label="Editar ${esc(d.nombre)}"><b>${toca ? $(cuotaEsteMes(d)) : d.cuota ? $(d.cuota) : '—'}</b><small class="link">${conCompras(d) ? 'Ver' : 'Editar'}</small></button></div>`;
 }
 /** Deudas con compras que se pagan cada una aparte (Sistecrédito): una fila por compra. */
 function filasCompras(d){
   const del = comprasDelMes(d);
   if (!del.length) return filaMes(d);
-  return `<div class="cell sub-cab">${icono(d)}<button class="tx" style="text-align:left" data-ver="${d.id}"><b>${esc(d.nombre)}</b><small>Cada compra se paga aparte</small></button><span class="chev"></span></div>` +
+  return `<div class="cell sub-cab">${icono(d)}<button class="tx" style="text-align:left" data-ver="${attr(d.id)}"><b>${esc(d.nombre)}</b><small>Cada compra se paga aparte</small></button><span class="chev"></span></div>` +
     del.map(c => { const on = compraPagadaMes(d, c), al = !on && alDiaPorConfig(d);
-      return `<div class="cell sub"><button class="check ${on||al?'on':''} ${al?'auto':''}" data-togglec="${d.id}|${c.id}" aria-pressed="${on||al}" aria-label="Marcar ${esc(c.que)} como pagada">${on||al?'✓':''}</button>
-        <button class="tx" style="text-align:left" data-compra="${d.id}|${c.id}"><b>${esc(c.que)}</b><small>Cuota ${Math.min(c.cuotas, pagadasCompraAntesDeMes(d, c) + 1)} de ${c.cuotas}</small></button>
+      return `<div class="cell sub"><button class="check ${on||al?'on':''} ${al?'auto':''}" data-togglec="${attr(d.id)}|${attr(c.id)}" aria-pressed="${on||al}" aria-label="Marcar ${esc(c.que)} como pagada">${on||al?'✓':''}</button>
+        <button class="tx" style="text-align:left" data-compra="${attr(d.id)}|${attr(c.id)}"><b>${esc(c.que)}</b><small>Cuota ${Math.min(c.cuotas, pagadasCompraAntesDeMes(d, c) + 1)} de ${c.cuotas}</small></button>
         <span class="val"><b>${$(c.valorCuota)}</b></span></div>`; }).join('');
 }
 
@@ -1263,9 +1385,9 @@ function vistaDeudas(){
   } else {
     cuerpo = S.deudas.length ? `<div class="group">${S.deudas.map(d=>{
       const p = progreso(d);
-      return `<button class="cell" data-ver="${d.id}">${icono(d)}
+      return `<button class="cell" data-ver="${attr(d.id)}">${icono(d)}
         <span class="tx"><b>${esc(d.nombre)}</b><small>${[TIPOS[d.tipo]||'', frecCorta(d), fechaFin(d) ? 'termina '+fechaFin(d) : ''].filter(Boolean).join(' · ')}</small></span>
-        <span class="ring" style="--p:${p};--c:${d.color}" title="${Math.round(p)} % pagado"></span><span class="chev"></span></button>`}).join('')}</div>
+        <span class="ring" style="--p:${p};--c:${colorSeguro(d.color)}" title="${Math.round(p)} % pagado"></span><span class="chev"></span></button>`}).join('')}</div>
       <button class="btn ghost" data-act="nueva">Agregar deuda</button>`
       : `<div class="empty">Aún no tienes deudas registradas.<br>Toca + para agregar una.</div>`;
   }
@@ -1283,7 +1405,7 @@ function vistaDeudas(){
   </div>
   ${cuerpo}
   ${incompletas.length ? `<div class="alert"><b>⚠️ Faltan datos en ${incompletas.length} deuda${incompletas.length>1?'s':''}</b>
-    ${incompletas.map(d=>`<a href="#" class="link" data-ver="${d.id}">${esc(d.nombre)}</a> (${faltantes(d).join(', ')})`).join(' · ')}</div>` : ''}`;
+    ${incompletas.map(d=>`<a href="#" class="link" data-ver="${attr(d.id)}">${esc(d.nombre)}</a> (${faltantes(d).join(', ')})`).join(' · ')}</div>` : ''}`;
 }
 
 function planCuerpo(){
@@ -1317,7 +1439,7 @@ function planCuerpo(){
   </div>
   <p class="foot">Las deudas sin número de cuotas ni saldo se cuentan todos los meses hasta que completes ese dato. Los pagos de cada varios meses salen solo en su mes.</p>
   <h2>Orden para salir más rápido (bola de nieve)</h2>
-  ${orden.length ? `<div class="group">${orden.map((d,i)=>`<button class="cell" data-ver="${d.id}">
+  ${orden.length ? `<div class="group">${orden.map((d,i)=>`<button class="cell" data-ver="${attr(d.id)}">
      <span class="ic" style="background:var(--fill);color:var(--ink)">${i+1}</span>
      <span class="tx"><b>${esc(d.nombre)}</b><small>${saldoRestante(d)!==null ? 'Saldo '+$(saldoRestante(d)) : (cuotasRestantes(d)!==null ? cuotasRestantes(d)+' cuotas restantes' : 'Falta saldo o número de cuotas')}</small></span>
      <span class="chev"></span></button>`).join('')}</div>` : `<div class="empty">Agrega la cuota de tus deudas para ver el plan.</div>`}
@@ -1448,7 +1570,7 @@ function hojaGasto(sobreId){
   <div class="sh-body">
     <input class="amount" id="mg" name="monto" inputmode="numeric" placeholder="$ 0" autocomplete="off" aria-label="Monto gastado">
     <div class="quick">${[10000,15000,20000,30000,50000].map(v=>`<button type="button" data-q="${v}">${$(v)}</button>`).join('')}</div>
-    <div class="picker" role="group" aria-label="Sobre">${opciones.map(o=>`<button type="button" data-pick="${o.id}" aria-pressed="${o.id===sel}"><span class="ic" style="background:${o.color}">${svg(o.icono)}</span>${esc(o.nombre)}</button>`).join('')}</div>
+    <div class="picker" role="group" aria-label="Sobre">${opciones.map(o=>`<button type="button" data-pick="${attr(o.id)}" aria-pressed="${o.id===sel}"><span class="ic" style="background:${colorSeguro(o.color)}">${svg(o.icono)}</span>${esc(o.nombre)}</button>`).join('')}</div>
     <div class="group" style="margin-top:12px">
       <div class="field"><label for="fg">Fecha</label><input id="fg" name="fecha" type="date" required value="${HOY()}"></div>
       <div class="field"><label for="ng">Nota</label><input id="ng" name="nota" placeholder="Ej. cambio de aceite"></div>
@@ -1488,12 +1610,12 @@ function hojaSobre(id){
     </div>
     ${auto ? listaEditableAuto(s.id) : `<p class="foot">Escribe lo que gastas en ese periodo; Finno lo pasa a mes. ${ES_SALARIO() ? `Este mes tiene ${finMes().getDate()} días` : `Este mes trabajas ${diasLaborables(iniMes(), finMes())} días`} y tiene ${(finMes().getDate()/7).toFixed(1).replace('.',',')} semanas.</p>
     <h2>Ícono y color</h2>
-    <div class="group"><div class="colors">${Object.keys(ICONOS).map(k=>`<button type="button" data-ico="${k}" aria-pressed="${k===s.icono}" aria-label="${k}" class="ic" style="background:${s.color};display:grid;place-items:center;border-radius:8px">${svg(k)}</button>`).join('')}</div>
+    <div class="group"><div class="colors">${Object.keys(ICONOS).map(k=>`<button type="button" data-ico="${k}" aria-pressed="${k===s.icono}" aria-label="${k}" class="ic" style="background:${colorSeguro(s.color)};display:grid;place-items:center;border-radius:8px">${svg(k)}</button>`).join('')}</div>
       <div class="colors" style="border-top:.5px solid var(--sep)">${COLORES.map(c=>`<button type="button" style="background:${c}" data-color="${c}" aria-pressed="${c===s.color}" aria-label="Color"></button>`).join('')}</div></div>
     <div class="group" style="margin-top:10px"><div class="field"><textarea name="notas" aria-label="Notas" placeholder="Notas (ej. cambio de aceite cada 2.000 km)">${esc(s.notas)}</textarea></div></div>
     ${gastos.length ? `<h2>Gastos de este mes</h2><div class="group plain">${gastos.map(g=>`<div class="cell"><span class="tx"><b>${fechaCorta(new Date(g.fecha+'T00:00'))}</b><small>${esc(g.nota)}</small></span><span class="val"><b>${$(g.monto)}</b></span></div>`).join('')}</div>` : ''}
-    ${nuevo ? '' : `<button type="button" class="btn" data-gastoen="${s.id}">Registrar gasto aquí</button>`}
-    ${nuevo || ['gasolina','moto','ahorro','casa'].includes(s.id) ? '' : `<button type="button" class="btn red" data-borrarsobre="${s.id}">Eliminar sobre</button>`}`}
+    ${nuevo ? '' : `<button type="button" class="btn" data-gastoen="${attr(s.id)}">Registrar gasto aquí</button>`}
+    ${nuevo || ['gasolina','moto','ahorro','casa'].includes(s.id) ? '' : `<button type="button" class="btn red" data-borrarsobre="${attr(s.id)}">Eliminar sobre</button>`}`}
   </div></form>`);
   let icon = s.icono, color = s.color;
   sheet.querySelectorAll('[data-ico]').forEach(b => b.onclick = () => { icon=b.dataset.ico; sheet.querySelectorAll('[data-ico]').forEach(x=>x.setAttribute('aria-pressed',x===b)); });
@@ -1519,7 +1641,7 @@ function hojaDeuda(d){
   const nombreCompras = ids => (ids || []).map(id => d.compras?.find(c => c.id === id)?.que).filter(Boolean).join(', ');
   const compras = [...(d.compras || [])].sort((a, b) => (restantesCompra(d, b) > 0) - (restantesCompra(d, a) > 0) || b.fecha.localeCompare(a.fecha));
   abrir(`
-  <div class="sh-head"><button data-close>Cerrar</button><h3 id="sheetTitle">${esc(d.nombre)}</h3><button data-editar="${d.id}">Editar</button></div>
+  <div class="sh-head"><button data-close>Cerrar</button><h3 id="sheetTitle">${esc(d.nombre)}</h3><button data-editar="${attr(d.id)}">Editar</button></div>
   <div class="sh-body">
     <div class="kv">
       <div><small>${cc ? 'Cuota de este mes' : 'Cuota ' + FREC_TXT[frecDe(d)]}</small><b>${cc ? $(cuotaEsteMes(d) || d.cuota) : d.cuota ? $(d.cuota) : '—'}</b></div>
@@ -1528,22 +1650,22 @@ function hojaDeuda(d){
       <div><small>Termina</small><b style="font-size:16px">${fechaFin(d) ?? '—'}</b></div>
     </div>
     ${cadaMeses(d) > 1 && !cc && d.cuota ? `<p class="foot" style="margin-top:10px">Se paga ${FREC_TXT[frecDe(d)]}. En tu presupuesto suma ${$(apartarAlMes(d))} al mes para que tengas la plata lista.</p>` : ''}
-    ${f.length ? `<div class="alert"><b>Completa esta deuda</b>Falta: ${f.join(', ')}. ${cc && !(d.compras||[]).length ? '<a href="#" class="link" data-compra="' + d.id + '|">Agregar una compra</a>' : `<a href="#" class="link" data-editar="${d.id}">Completar ahora</a>`}</div>` : ''}
+    ${f.length ? `<div class="alert"><b>Completa esta deuda</b>Falta: ${f.join(', ')}. ${cc && !(d.compras||[]).length ? '<a href="#" class="link" data-compra="' + attr(d.id) + '|">Agregar una compra</a>' : `<a href="#" class="link" data-editar="${attr(d.id)}">Completar ahora</a>`}</div>` : ''}
     ${d.notas ? `<p class="foot" style="margin-top:12px">📝 ${esc(d.notas)}</p>` : ''}
     ${cc ? `<h2>Compras · ${d.forma === 'separada' ? 'cada una se paga aparte' : 'se pagan todas juntas'}</h2>
     <div class="group">${compras.map(c => { const r = restantesCompra(d, c), p = pct(pagadasCompra(d, c), c.cuotas);
-      return `<button class="cell" data-compra="${d.id}|${c.id}"><span class="tx"><b>${esc(c.que)}</b>
+      return `<button class="cell" data-compra="${attr(d.id)}|${attr(c.id)}"><span class="tx"><b>${esc(c.que)}</b>
         <small>${fCorta(c.fecha)} · ${r ? `${pagadasCompra(d, c)} de ${c.cuotas} pagadas` : 'Pagada ✓'}</small>
-        <span class="pbar" style="--c:${d.color}"><i style="width:${p}%"></i></span></span>
+        <span class="pbar" style="--c:${colorSeguro(d.color)}"><i style="width:${p}%"></i></span></span>
         <span class="val"><b>${$(c.valorCuota)}</b><small>${r ? `quedan ${$(r * c.valorCuota)}` : ''}</small></span><span class="chev"></span></button>`; }).join('')}
-      <button class="cell" data-compra="${d.id}|">${masIc('Agregar compra')}</button></div>
+      <button class="cell" data-compra="${attr(d.id)}|">${masIc('Agregar compra')}</button></div>
     <p class="foot">La primera cuota de cada compra se cobra el mes siguiente. Cuando pagas, se descuenta de cada compra; al agregar una compra nueva, el saldo sube.</p>` : ''}
-    <button class="btn" data-pagar="${d.id}">Registrar pago o abono</button>
-    <button class="btn ghost" data-editar="${d.id}">${cc ? 'Editar día de pago o forma de pago' : 'Editar cuota, día de pago o saldo'}</button>
+    <button class="btn" data-pagar="${attr(d.id)}">Registrar pago o abono</button>
+    <button class="btn ghost" data-editar="${attr(d.id)}">${cc ? 'Editar día de pago o forma de pago' : 'Editar cuota, día de pago o saldo'}</button>
     ${cc || cadaMeses(d) > 1 || pagosPorMes(d) > 1 ? '' : simHtml(d)}
     <h2>Historial de pagos</h2>
     ${pg.length ? `<div class="group plain">${pg.map(p=>`<div class="cell"><span class="tx"><b>${fechaCorta(new Date(p.fecha+'T00:00'))} ${p.fecha.slice(0,4)}</b>${p.abono||p.nota||p.compras?`<small>${[p.abono?'Abono extra':'', nombreCompras(p.compras), esc(p.nota)].filter(Boolean).join(' · ')}</small>`:''}</span>
-      <span class="val"><b>${$(p.monto)}</b></span><button class="danger" data-borrarpago="${p.id}" aria-label="Borrar pago" style="font-size:20px;padding:0 0 0 8px">×</button></div>`).join('')}</div>`
+      <span class="val"><b>${$(p.monto)}</b></span><button class="danger" data-borrarpago="${attr(p.id)}" aria-label="Borrar pago" style="font-size:20px;padding:0 0 0 8px">×</button></div>`).join('')}</div>`
      : `<div class="empty" style="padding:14px">Aún no hay pagos registrados.</div>`}
   </div>`);
   if (!cc) activarSim(d);
@@ -1614,7 +1736,7 @@ function hojaEditar(d){
       <p class="foot">Después de guardar, agregas cada compra: qué compraste, cuándo, a cuántas cuotas y el valor de la cuota. Finno suma la cuota del mes y el saldo solo.</p>
     </div>
     <div class="group" style="margin-top:14px"><div class="field"><textarea name="notas" aria-label="Notas" placeholder="Notas (ej. número de crédito, a quién transferir)">${esc(d.notas)}</textarea></div></div>
-    ${nueva ? '' : `<button type="button" class="btn red" data-borrar="${d.id}">Eliminar deuda</button>`}
+    ${nueva ? '' : `<button type="button" class="btn red" data-borrar="${attr(d.id)}">Eliminar deuda</button>`}
   </div></form>`);
   let color = d.color, fc = d.forma === 'separada' ? 'separada' : 'junta';
   sheet.querySelectorAll('[data-color]').forEach(b => b.onclick = () => {
@@ -1654,7 +1776,7 @@ function hojaCompra(d, cid){
   const nueva = !cid, c = nueva ? {id:uid(), que:'', fecha:HOY(), cuotas:0, valorCuota:0, pagadasAntes:0} : d.compras.find(x => x.id === cid);
   const pagosApp = nueva ? 0 : pagosCompra(d, c).length;
   abrir(`<form id="fCompra">
-  <div class="sh-head"><button type="button" data-ver="${d.id}">Atrás</button><h3 id="sheetTitle">${nueva ? 'Nueva compra' : esc(c.que)}</h3><button class="save" type="submit">Guardar</button></div>
+  <div class="sh-head"><button type="button" data-ver="${attr(d.id)}">Atrás</button><h3 id="sheetTitle">${nueva ? 'Nueva compra' : esc(c.que)}</h3><button class="save" type="submit">Guardar</button></div>
   <div class="sh-body">
     <p class="foot" style="margin-top:12px">En ${esc(d.nombre)} · ${d.forma === 'separada' ? 'se paga aparte' : 'se suma a la cuota del mes'}</p>
     <div class="group" style="margin-top:8px">
@@ -1665,7 +1787,7 @@ function hojaCompra(d, cid){
       <div class="field"><label for="cp">Cuotas ya pagadas</label><input id="cp" name="pagadas" type="number" min="0" inputmode="numeric" value="${c.pagadasAntes||''}" placeholder="0"></div>
     </div>
     <p class="foot" id="cTot">${pagosApp ? `Además, en Finno llevas ${pagosApp} pago${pagosApp > 1 ? 's' : ''} de esta compra. ` : ''}Pon en “ya pagadas” las cuotas que pagaste antes de anotarla en Finno.</p>
-    ${nueva ? '' : `<button type="button" class="btn red" data-a="compra-borrar" data-id="${d.id}|${c.id}">Eliminar compra</button>`}
+    ${nueva ? '' : `<button type="button" class="btn red" data-a="compra-borrar" data-id="${attr(d.id)}|${attr(c.id)}">Eliminar compra</button>`}
   </div></form>`);
   const v = document.getElementById('cv'); moneyInput(v);
   const tot = () => { const n = num(document.getElementById('cn').value), x = num(v.value), pa = num(document.getElementById('cp').value) + pagosApp;
@@ -1800,10 +1922,11 @@ function hojaAjustes(){
     <div class="group"><button class="cell" data-a="moto-sw" role="switch" aria-checked="${TIENE_MOTO()}">${icoTxt('moto','#30b0c7')}<span class="tx"><b>Tengo moto</b></span><span class="sw" aria-hidden="true"></span></button></div>
     <p class="foot">Si la apagas, Finno quita la pestaña Moto, los sobres de gasolina y mantenimiento y los avisos del SOAT. Lo que ya anotaste de la moto se guarda por si la vuelves a prender.</p>
     <h2>Seguridad</h2>
+    ${NATIVO ? `<div class="group"><div class="cell">${icoTxt('candado', usarBoveda ? '#34c759' : '#8e8e93')}<span class="tx"><b>Datos cifrados en este celular</b></span><span class="val"><b>${usarBoveda ? 'Sí' : 'No'}</b></span></div></div><div style="height:14px"></div>` : ''}
     <div class="group plain">${S.config.pin
       ? `<button class="cell link" data-a="pin-set">Cambiar PIN</button><button class="cell danger" data-a="pin-quitar">Quitar PIN</button>`
       : `<button class="cell link" data-a="pin-set">Bloquear Finno con PIN</button>`}</div>
-    <p class="foot">Finno pide el PIN al abrirse y cuando vuelves después de un minuto.</p>
+    <p class="foot">Finno pide el PIN al abrirse, cuando vuelves después de un minuto y si la dejas abierta 5 minutos sin usarla. Después de 5 intentos fallidos hay que esperar un rato.</p>
     <h2>Copia de seguridad</h2>
     <div class="group plain">
       <button class="cell link" data-act="exportar">Exportar mis datos (.json)</button>
@@ -1827,9 +1950,17 @@ function hojaAjustes(){
   buscarActualizacion('ajustes');
   document.getElementById('impx').onchange = e => importarExcel(e.target.files[0]);
   document.getElementById('imp').onchange = async e => {
-    const file = e.target.files[0]; if (!file) return;
-    try { const d = JSON.parse(await file.text()); if (!Array.isArray(d.deudas)) throw 0; S = completar({...SEMILLA(), ...d}); guardar(); sheet.close(); toast('Copia importada'); }
-    catch { toast('Archivo no válido') }
+    const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+    let d;
+    try {
+      if (file.size > 20 * 1048576) throw new Error('Ese archivo es muy grande para ser una copia de Finno.');
+      d = FinnoSeg.validarCopia(JSON.parse(await file.text()), opcionesCopia());
+    } catch (err) { return toast(err instanceof SyntaxError || !err?.message ? 'Archivo no válido' : err.message); }
+    if (!await preguntar('¿Reemplazar tus datos?', `Esto reemplaza todo lo que tienes en Finno por ${fechaCopia(d)}. Antes guardaremos una copia de lo actual.`, 'Reemplazar')) return;
+    try { await respaldoAntesDeImportar(); } catch { return toast('No pude guardar una copia de lo actual. No se cambió nada.'); }
+    const pin = S.config.pin, intentos = S.config.pinIntentos;         // el PIN se queda como está
+    S = completar({...SEMILLA(), ...d}); S.config.pin = pin ?? null; if (intentos) S.config.pinIntentos = intentos;
+    guardar(); aplicarTema(); sheet.close(); toast('Copia importada');
   };
 }
 
@@ -1842,7 +1973,7 @@ const fCorta = f => fechaCorta(new Date(f+'T00:00'));
 const masIc = txt => `<span class="ic" style="background:var(--fill);color:var(--blue);font-size:22px;font-weight:400">+</span><span class="tx"><b style="color:var(--blue)">${txt}</b></span>`;
 
 function pickerIcono(o){
-  return `<div class="group"><div class="colors">${Object.keys(ICONOS).map(k=>`<button type="button" data-ico="${k}" aria-pressed="${k===o.icono}" aria-label="${k}" class="ic" style="background:${o.color};display:grid;place-items:center;border-radius:8px">${svg(k)}</button>`).join('')}</div>
+  return `<div class="group"><div class="colors">${Object.keys(ICONOS).map(k=>`<button type="button" data-ico="${k}" aria-pressed="${k===o.icono}" aria-label="${k}" class="ic" style="background:${colorSeguro(o.color)};display:grid;place-items:center;border-radius:8px">${svg(k)}</button>`).join('')}</div>
     <div class="colors" style="border-top:.5px solid var(--sep)">${COLORES.map(c=>`<button type="button" style="background:${c}" data-color="${c}" aria-pressed="${c===o.color}" aria-label="Color"></button>`).join('')}</div></div>`;
 }
 function activarPicker(o){
@@ -1874,9 +2005,9 @@ function bloqueFijos(){
   const lista = [...S.fijos].sort((a,b)=>(proximoPago(a, fijoCubierto(a))||9e15)-(proximoPago(b, fijoCubierto(b))||9e15));
   return `<h2>Gastos fijos${total ? ` · ${$(pag)} de ${$(total)}` : ''}</h2>
   <div class="group">${lista.map(f=>{ const on = pagadoFijo(f), auto = !on && alDiaPorConfig(f), e = estadoFijo(f);
-    return `<div class="cell"><button class="check ${on||auto?'on':''} ${auto?'auto':''}" data-a="fijo-toggle" data-id="${f.id}" aria-pressed="${on||auto}" aria-label="${auto ? esc(f.nombre)+' ya está al día este mes' : 'Marcar '+esc(f.nombre)+' como pagado'}">${on||auto?'✓':''}</button>
+    return `<div class="cell"><button class="check ${on||auto?'on':''} ${auto?'auto':''}" data-a="fijo-toggle" data-id="${attr(f.id)}" aria-pressed="${on||auto}" aria-label="${auto ? esc(f.nombre)+' ya está al día este mes' : 'Marcar '+esc(f.nombre)+' como pagado'}">${on||auto?'✓':''}</button>
       ${icoTxt(f.icono, f.color)}
-      <button class="tx" style="text-align:left" data-a="fijo" data-id="${f.id}"><b>${esc(f.nombre)}</b><small><span class="chip ${e.c}">${e.t}</span>${frecDe(f) !== 'mensual' ? ' · ' + FRECUENCIAS.find(x => x[0] === frecDe(f))[1] : ''}</small></button>
+      <button class="tx" style="text-align:left" data-a="fijo" data-id="${attr(f.id)}"><b>${esc(f.nombre)}</b><small><span class="chip ${e.c}">${e.t}</span>${frecDe(f) !== 'mensual' ? ' · ' + FRECUENCIAS.find(x => x[0] === frecDe(f))[1] : ''}</small></button>
       <span class="val"><b>${$(f.monto)}</b></span></div>`}).join('')}
     <button class="cell" data-a="fijo" data-id="">${masIc('Agregar gasto fijo')}</button>
   </div>
@@ -1897,7 +2028,7 @@ function hojaFijo(id){
   abrir(`<form id="fFijo">
   <div class="sh-head"><button type="button" data-close>Cancelar</button><h3 id="sheetTitle">${nuevo?'Nuevo gasto fijo':esc(f.nombre)}</h3><button class="save" type="submit">Guardar</button></div>
   <div class="sh-body">
-    ${nuevo ? `<h2>¿Qué es?</h2><div class="picker">${PLANTILLAS_FIJO.map((p, i) => `<button type="button" data-pl="${i}" aria-pressed="false"><span class="ic" style="background:${p.color}">${svg(p.icono)}</span>${esc(p.nombre)}</button>`).join('')}</div>` : ''}
+    ${nuevo ? `<h2>¿Qué es?</h2><div class="picker">${PLANTILLAS_FIJO.map((p, i) => `<button type="button" data-pl="${i}" aria-pressed="false"><span class="ic" style="background:${colorSeguro(p.color)}">${svg(p.icono)}</span>${esc(p.nombre)}</button>`).join('')}</div>` : ''}
     <h2>Gasto fijo</h2>
     <div class="group">
       <div class="field"><label for="fn">Nombre</label><input id="fn" name="nombre" required value="${esc(f.nombre)}" placeholder="Ej. Arriendo"></div>
@@ -1907,7 +2038,7 @@ function hojaFijo(id){
     <p class="foot">Si se paga cada varios meses (como un seguro anual), Finno reparte el valor para que apartes un poco cada mes.</p>
     <h2>Ícono y color</h2>
     ${pickerIcono(f)}
-    ${nuevo ? '' : `<button type="button" class="btn red" data-a="fijo-borrar" data-id="${f.id}">Eliminar gasto fijo</button>`}
+    ${nuevo ? '' : `<button type="button" class="btn red" data-a="fijo-borrar" data-id="${attr(f.id)}">Eliminar gasto fijo</button>`}
   </div></form>`);
   const sel = activarPicker(f);
   activarFrecuencia();
@@ -1941,7 +2072,7 @@ function recordatorios(){
     r.push({c: d<0 ? 'bad' : '', t: d<0 ? `${n} vencido` : d===0 ? `${n} vence hoy` : `${n} vence en ${d} día${d===1?'':'s'}`, x:'Renuévalo a tiempo para evitar multas.', a:'docs', id:''}); });
   return r;
 }
-const bloqueRecordatorios = () => recordatorios().map(r=>`<div class="alert ${r.c}"><b>${esc(r.t)}</b>${esc(r.x)} <a href="#" class="link" data-a="${r.a}" data-id="${r.id}">Ver</a></div>`).join('');
+const bloqueRecordatorios = () => recordatorios().map(r=>`<div class="alert ${r.c}"><b>${esc(r.t)}</b>${esc(r.x)} <a href="#" class="link" data-a="${r.a}" data-id="${attr(r.id)}">Ver</a></div>`).join('');
 
 /* ---------- Cierre del día ---------- */
 function esperadoCierre(){
@@ -1997,7 +2128,7 @@ function hojaCierre(){
 }
 
 /* ---------- Moto ---------- */
-const kmActual = () => S.moto.km.reduce((a,r)=>Math.max(a,r.km),0);
+const kmActual = () => FinnoSeg.kmMaximo(S.moto.km);
 function vistaMoto(){
   const k = kmActual(), regs = [...S.moto.km].sort((a,b)=>a.fecha.localeCompare(b.fecha)), ult = regs.at(-1);
   const base = regs.filter(r=>r.fecha < MES()+'-01').at(-1) || regs.find(r=>r.fecha.startsWith(MES()));
@@ -2024,7 +2155,7 @@ function vistaMoto(){
   <div class="group">${items.map(i=>{
     const c = i.falta===null ? 'gray' : i.falta<=0 ? 'red' : i.falta<=300 ? 'orange' : 'green';
     const p = i.falta===null ? 0 : pct(i.cada - i.falta, i.cada);
-    return `<button class="cell" data-a="moto-item" data-id="${i.id}">${icoTxt(i.icono||'llave', i.color||'#30b0c7')}
+    return `<button class="cell" data-a="moto-item" data-id="${attr(i.id)}">${icoTxt(i.icono||'llave', i.color||'#30b0c7')}
       <span class="tx"><b>${esc(i.nombre)}</b><small>Cada ${km(i.cada)}${i.ultimo ? ' · próximo a '+km(i.ultimo+i.cada) : ''}</small>
         <span class="pbar" style="--c:var(--${c==='gray'?'sep':c})"><i style="width:${p}%"></i></span></span>
       <span class="chip ${c}">${i.falta===null ? (i.ultimo ? 'Pon el km actual' : 'Sin registro') : i.falta<=0 ? `¡Ya toca!${i.falta<0 ? ' (+'+km(-i.falta)+')' : ''}` : 'Faltan '+km(i.falta)}</span><span class="chev"></span></button>`}).join('')}
@@ -2057,7 +2188,7 @@ function hojaItemMoto(id){
   abrir(`<form id="fMi">
   <div class="sh-head"><button type="button" data-close>Cancelar</button><h3 id="sheetTitle">${nuevo ? 'Nuevo mantenimiento' : esc(i.nombre)}</h3><button class="save" type="submit">Guardar</button></div>
   <div class="sh-body">
-    ${!nuevo && k ? `<button type="button" class="btn" data-a="moto-hecho" data-id="${i.id}">Ya lo hice (a los ${km(k)})</button>` : ''}
+    ${!nuevo && k ? `<button type="button" class="btn" data-a="moto-hecho" data-id="${attr(i.id)}">Ya lo hice (a los ${km(k)})</button>` : ''}
     ${!k ? `<h2>Tu moto</h2>
     <div class="group"><div class="field"><label for="mk">Km actual</label><input id="mk" name="kmhoy" inputmode="numeric" placeholder="Ej. 1.080 km"></div></div>
     <p class="foot">Mira el tablero. Con este dato Finno calcula cuánto falta.</p>` : ''}
@@ -2069,7 +2200,7 @@ function hojaItemMoto(id){
     </div>
     <div class="quick" style="justify-content:flex-start;margin-top:10px"><button type="button" id="mAhora">Lo acabo de hacer</button></div>
     <p class="foot" id="mPrev">Mira la calcomanía del último cambio o la factura del taller.</p>
-    ${nuevo ? '' : `<button type="button" class="btn red" data-a="moto-borrar" data-id="${i.id}">Eliminar</button>`}
+    ${nuevo ? '' : `<button type="button" class="btn red" data-a="moto-borrar" data-id="${attr(i.id)}">Eliminar</button>`}
   </div></form>`);
   const val = x => num(document.getElementById(x)?.value || '');
   const kmHoy = () => k || val('mk');
@@ -2154,7 +2285,7 @@ function vistaResumen(){
   </button>
 
   <h2>En qué se fue la plata</h2>
-  ${cats.length ? `<div class="group">${cats.map(c=>`<div class="cell">${icoSobre(c.s)}<span class="tx"><b>${esc(c.s.nombre)}</b><span class="pbar" style="--c:${c.s.color}"><i style="width:${c.v/maxC*100}%"></i></span></span><span class="val"><b>${$(c.v)}</b><small>${Math.round(c.v/Math.max(1,M.gastosTot)*100)} %</small></span></div>`).join('')}</div>`
+  ${cats.length ? `<div class="group">${cats.map(c=>`<div class="cell">${icoSobre(c.s)}<span class="tx"><b>${esc(c.s.nombre)}</b><span class="pbar" style="--c:${colorSeguro(c.s.color)}"><i style="width:${c.v/maxC*100}%"></i></span></span><span class="val"><b>${$(c.v)}</b><small>${Math.round(c.v/Math.max(1,M.gastosTot)*100)} %</small></span></div>`).join('')}</div>`
     : `<div class="empty">Aún no registras gastos este mes.</div>`}
 
   <h2>${TIENE_MOTO() ? 'Cómo te rinde InDriver' : 'Cómo te rinde el trabajo'}</h2>
@@ -2222,16 +2353,33 @@ function activarSim(d){
 /* ---------- Bloqueo con PIN ---------- */
 const lock = document.getElementById('lock');
 lock.addEventListener('cancel', e => e.preventDefault());
-async function hashPin(p){
-  if (crypto.subtle){ const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('finn:'+p)); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''); }
-  let h = 0; for (const c of 'finn:'+p) h = (h*31 + c.charCodeAt(0)) | 0; return String(h);
+/* El PIN se guarda con PBKDF2 y sal (seguridad.js). Los PIN de versiones anteriores se aceptan y se pasan al formato nuevo. */
+async function pinCorrecto(p){
+  const r = await FinnoSeg.verificarPin(p, S.config.pin);
+  if (r.ok && r.migrar) try { S.config.pin = await FinnoSeg.hashPin(p); guardar(); } catch {}
+  return r.ok;
 }
+/* Intentos fallidos: desde el 5.º hay que esperar (30 s, luego el doble cada vez, máximo 15 min). Se guarda en los datos,
+   así cerrar y abrir Finno no reinicia la cuenta. */
+const intentosPin = () => S.config.pinIntentos || {fallos:0, bloqueadoHasta:0, ultimoIntento:0};
+/** Cuánto falta para poder intentar. Si la hora del celular se atrasó, el bloqueo vuelve a contar desde ahora. */
+function esperaPin(){
+  const r = FinnoSeg.esperaRestante(intentosPin(), Date.now());
+  if (r.estado !== intentosPin()) { S.config.pinIntentos = r.estado; guardar(); }
+  return r.ms;
+}
+/** El intento se anota y se guarda ANTES de revisar el PIN: cerrar Finno a mitad no lo borra. */
+const pinAnotar = () => { S.config.pinIntentos = FinnoSeg.anotarIntento(intentosPin(), Date.now()); return guardar(); };
+function pinBien(){ S.config.pinIntentos = {fallos:0, bloqueadoHasta:0, ultimoIntento:intentosPin().ultimoIntento || 0}; guardar(); }
 const espera = ms => new Promise(r => setTimeout(r, ms));
 const TECLA_BORRAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="M17 9.5l-5 5M12 9.5l5 5"/></svg>';
-/** Pide un PIN de 4 números. Con `validar`, sacude si está mal y solo resuelve cuando está bien (con animación). */
-function pedirPin(titulo, cancelable, validar){
+/** Pide un PIN de 4 números. Con `validar`, sacude si está mal y solo resuelve cuando está bien (con animación).
+    Con `intentos` (el PIN guardado), cuenta los fallos y muestra la espera "Intenta de nuevo en m:ss". */
+let relojPin = 0;
+function pedirPin(titulo, cancelable, validar, intentos = false){
   return new Promise(res => {
     let v = '', ocupado = false;
+    clearInterval(relojPin);
     const primera = !lock.open || !lock.querySelector('.lk');
     if (primera) {
       lock.innerHTML = `<div class="lk entra">
@@ -2251,17 +2399,27 @@ function pedirPin(titulo, cancelable, validar){
     cancelar.textContent = cancelable ? 'Cancelar' : ''; cancelar.disabled = !cancelable;
     const pintar = () => puntos.forEach((d, i) => d.classList.toggle('on', i < v.length));
     pintar();
+    // Mientras toca esperar, el teclado no hace nada y el título cuenta hacia atrás.
+    const reloj = () => { const w = intentos ? esperaPin() : 0;
+      lk.querySelector('.keypad').classList.toggle('espera', w > 0);
+      if (!w) { clearInterval(relojPin); relojPin = 0; t.textContent = titulo; return false; }
+      t.textContent = `Intenta de nuevo en ${FinnoSeg.textoEspera(w)}`; return true; };
+    if (reloj()) relojPin = setInterval(reloj, 500);
     lock.onclick = async e => {
-      const b = e.target.closest('[data-k]'); if (!b || ocupado) return; const k = b.dataset.k; vibrar();
-      if (k === 'x') { if (!cancelable) return; ocupado = true; await cerrarLock(); return res(null); }
+      const b = e.target.closest('[data-k]'); if (!b || ocupado) return; const k = b.dataset.k;
+      if (k === 'x') { if (!cancelable) return; vibrar(); ocupado = true; clearInterval(relojPin); await cerrarLock(); return res(null); }
+      if (intentos && esperaPin()) return;
+      vibrar();
       if (k === '<') { v = v.slice(0, -1); return pintar(); }
       if (v.length >= 4) return;
       v += k; pintar();
       if (v.length < 4) return;
       ocupado = true; await espera(180);
       if (!validar) return res(v);
-      if (await validar(v)) { await exitoPin(); return res(v); }
+      if (intentos) await pinAnotar();
+      if (await validar(v)) { if (intentos) pinBien(); await exitoPin(); return res(v); }
       await errorPin(); v = ''; pintar(); ocupado = false;
+      if (intentos && !relojPin && reloj()) relojPin = setInterval(reloj, 500);
     };
   });
 }
@@ -2280,14 +2438,19 @@ async function cerrarLock(){
 }
 async function desbloquear(){
   if (!S.config.pin || DEMO) return;
-  await pedirPin('Escribe tu PIN', false, async p => await hashPin(p) === S.config.pin);
-  await cerrarLock(); entradaApp();
+  await pedirPin('Escribe tu PIN', false, pinCorrecto, true);
+  await cerrarLock(); entradaApp(); tocado();
 }
+/** Para cambiar o quitar el PIN primero hay que escribir el actual. */
+const pinActual = titulo => pedirPin(titulo, true, pinCorrecto, true);
 /** Crear o cambiar el PIN: dos pasos, el segundo sacude si no coincide. */
 async function crearPin(){
+  if (!FinnoSeg.hayCripto()) { await cerrarLock(); toast('Este celular no permite guardar un PIN seguro.'); return false; }
   const p1 = await pedirPin('Crea un PIN de 4 números', true); if (!p1) return false;
   const p2 = await pedirPin('Escríbelo otra vez', true, async p => p === p1); if (!p2) return false;
-  S.config.pin = await hashPin(p1); guardar(); await cerrarLock(); toast('PIN activado'); return true;
+  try { S.config.pin = await FinnoSeg.hashPin(p1); } catch { await cerrarLock(); toast('Este celular no permite guardar un PIN seguro.'); return false; }
+  S.config.pinIntentos = {fallos:0, bloqueadoHasta:0, ultimoIntento:intentosPin().ultimoIntento || 0};
+  guardar(); await cerrarLock(); toast('PIN activado'); return true;
 }
 /** La app aparece suave (después del logo o del PIN). */
 function entradaApp(){
@@ -2352,6 +2515,13 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) oculto = Date.now();
   else if (S.config.pin && !lock.open && Date.now() - oculto > 60000) desbloquear();
 });
+// También se bloquea tras 5 minutos abierta sin tocarla (solo si hay PIN).
+let ultimoToque = Date.now();
+const tocado = () => { ultimoToque = Date.now(); };
+['pointerdown', 'keydown', 'scroll'].forEach(ev => addEventListener(ev, tocado, {capture:true, passive:true}));
+setInterval(() => {
+  if (S.config.pin && !DEMO && datosListos && !lock.open && !document.hidden && Date.now() - ultimoToque > 5 * 60000) desbloquear();
+}, 15000);
 
 /* ---------- App Android (Capacitor) ---------- */
 const NATIVO = !!window.Capacitor?.isNativePlatform?.();
@@ -2359,8 +2529,9 @@ const plugin = n => NATIVO && Capacitor.isPluginAvailable(n) ? Capacitor.Plugins
 
 /* ---------- Tema: Automático (como el celular) · Claro · Oscuro ---------- */
 const TEMAS = [['auto','Automático'], ['claro','Claro'], ['oscuro','Oscuro'], ['atardecer','Atardecer']];
-const barrasTema = () => plugin('Tema')?.aplicar({modo: S.config.tema || 'auto', oscuro: !!window.TEMA_OSCURO, ...(window.TEMA_FONDO ? {fondo: window.TEMA_FONDO} : {})}).catch(() => {});
-function aplicarTema(){ window.ponerTema(S.config.tema || 'auto'); barrasTema(); }
+const barrasTema = () => plugin('Tema')?.aplicar({modo: window.TEMA_ACTUAL || S.config.tema || 'auto', oscuro: !!window.TEMA_OSCURO, ...(window.TEMA_FONDO ? {fondo: window.TEMA_FONDO} : {})}).catch(() => {});
+function aplicarTema(){ window.ponerTema(S.config.tema || 'auto'); barrasTema();
+  if (!DEMO && datosListos) try { localStorage.setItem('finn-tema', S.config.tema || 'auto'); } catch {} }
 window.alCambiarTema = barrasTema;
 aplicarTema();
 
@@ -2374,52 +2545,74 @@ plugin('App')?.addListener('backButton', () => {
   plugin('App').exitApp();
 });
 // Al volver a la app, refresca (por si cambió el día).
-plugin('App')?.addListener('resume', () => { if (!sheet.open) render(); });
+plugin('App')?.addListener('resume', () => { if (!sheet.open && datosListos) render(); });
+// Al salir de la app se guarda (en fila, cifrado).
+plugin('App')?.addListener('pause', () => { if (innerWidth && datosListos && !datosBloqueados) escribirDatos(); });
 
 /** Copia de seguridad en el celular: guarda el .json y abre "Compartir" (WhatsApp, Drive, correo…). */
 async function exportarNativo(){
   const FS = plugin('Filesystem'), SH = plugin('Share');
   if (!FS || !SH) return false;
+  const path = `finn-${HOY()}.json`;
   try {
-    const r = await FS.writeFile({path:`finn-${HOY()}.json`, data:JSON.stringify(S, null, 2), directory:'CACHE', encoding:'utf8'});
+    const r = await FS.writeFile({path, data:JSON.stringify(FinnoSeg.quitarSecretos(S), null, 2), directory:'CACHE', encoding:'utf8'});
     await SH.share({title:'Copia de seguridad de Finno', url:r.uri, dialogTitle:'Guardar copia de Finno'});
   } catch (e) { if (!/cancel/i.test(String(e?.message))) toast('No se pudo exportar'); }
   return true;
 }
+// La copia sin cifrar se borra al abrir Finno la próxima vez (no justo después de compartir,
+// porque WhatsApp o Drive pueden leer el archivo un rato después).
+async function limpiarExportes(){
+  const FS = plugin('Filesystem'); if (!FS) return;
+  try {
+    const r = await FS.readdir({path:'', directory:'CACHE'});
+    for (const f of r.files || []) {
+      const n = typeof f === 'string' ? f : f.name;
+      if (/^finn-\d{4}-\d{2}-\d{2}\.json$/.test(n)) await FS.deleteFile({path:n, directory:'CACHE'}).catch(() => {});
+    }
+  } catch {}
+}
+setTimeout(limpiarExportes, 8000);
 
 /** Avisos en el celular (aunque Finno esté cerrado): cuotas, gastos fijos, documentos de la moto y cierre del día. */
 async function programarAvisos(){
-  const LN = plugin('LocalNotifications'); if (!LN || DEMO) return;
+  const LN = plugin('LocalNotifications'); if (!LN || DEMO || !datosListos || datosBloqueados) return;
   try {
     let perm = await LN.checkPermissions();
     // El permiso se pide con la app ya a la vista: nunca encima de la animación de entrada, el PIN o la guía de bienvenida.
     const ocupado = document.getElementById('intro') || guia.open || lock.open;
     if ((perm.display === 'prompt' || perm.display === 'prompt-with-rationale') && !ocupado) perm = await LN.requestPermissions();
     if (perm.display !== 'granted') return;
+    // Canal privado: en la pantalla bloqueada no se ve el contenido. Los textos tampoco dicen nombres ni valores.
+    await LN.createChannel({id:'finno-privado', name:'Recordatorios de Finno', importance:4, visibility:0}).catch(() => {});
     const pend = await LN.getPending();
     if (pend.notifications.length) await LN.cancel({notifications: pend.notifications.map(n => ({id:n.id}))});
     const avisos = [], ahora = new Date(); let id = 1;
     const a = (fecha, h) => { const d = new Date(fecha); d.setHours(h, 0, 0, 0); return d; };
-    const add = (at, title, body) => { if (at > ahora) avisos.push({id:id++, title, body, schedule:{at}, isExactNotification:false}); };
+    const vistos = new Set();
+    const add = (at, title, body) => { const k = at.getTime() + '|' + title; if (at > ahora && !vistos.has(k)) { vistos.add(k);
+      avisos.push({id:id++, title, body, channelId:'finno-privado', schedule:{at}, isExactNotification:false}); } };
+    const MANANA = ['Pago para mañana', 'Tienes un pago para mañana. Abre Finno para ver el detalle.'];
+    const HOYV = ['Pago para hoy', 'Tienes un pago que vence hoy. Abre Finno para ver el detalle.'];
     for (let m = 0; m < 2; m++){
       const ref = new Date(hoy().getFullYear(), hoy().getMonth() + m, 1);
       // Todas las fechas del mes (las quincenales tienen dos); este mes, solo las que faltan por pagar.
       const fechas = (x, hechos) => m === 0 ? fechasEnMes(x).slice(hechos) : fechasEnMes(x, ref);
-      activas().forEach(d => { if (m === 0 && cubiertaEsteMes(d)) return; const c = $(cuotaDe(d, ref) || d.cuota);
+      activas().forEach(d => { if (m === 0 && cubiertaEsteMes(d)) return;
         fechas(d, conCompras(d) ? 0 : pagosMes(d).length).forEach(v => {
-          add(a(v.getTime() - 864e5, 19), `Mañana pagas ${d.nombre}`, `Cuota de ${c}.`);
-          add(a(v, 8), `Hoy vence la cuota de ${d.nombre}`, `${c}. Márcala en Finno cuando pagues.`); }); });
+          add(a(v.getTime() - 864e5, 19), ...MANANA);
+          add(a(v, 8), ...HOYV); }); });
       S.fijos.forEach(f => { if (m === 0 && fijoCubierto(f)) return;
         fechas(f, pagadosEnMes(f)).forEach(v => {
-          add(a(v.getTime() - 864e5, 19), `Mañana pagas ${f.nombre}`, `Gasto fijo de ${$(f.monto)}.`);
-          add(a(v, 8), `Hoy vence ${f.nombre}`, `Gasto fijo de ${$(f.monto)}.`); }); });
+          add(a(v.getTime() - 864e5, 19), ...MANANA);
+          add(a(v, 8), ...HOYV); }); });
     }
     [['soat','SOAT'], ['tecno','Tecnomecánica']].forEach(([k, n]) => { if (!TIENE_MOTO() || !S.moto[k]) return; const v = new Date(S.moto[k] + 'T00:00');
       [15, 3, 0].forEach(dd => add(a(v.getTime() - dd*864e5, 9), dd ? `${n}: vence en ${dd} días` : `${n} vence hoy`, 'Renuévalo a tiempo para evitar multas.')); });
     if (ES_SALARIO()){
       // Con salario: aviso el día de pago en vez del "¿Cómo te fue hoy?" diario.
       for (let m = 0; m < 3; m++) fechasPago(new Date(hoy().getFullYear(), hoy().getMonth() + m, 1)).forEach(f => {
-        if (!salarioRecibido(f) && !antesDelSalario(f)) add(a(f, 9), 'Hoy es día de pago 💵', `Cuando te llegue el salario (${$(ING().monto)}), anótalo en Finno con “Me pagaron”.`); });
+        if (!salarioRecibido(f) && !antesDelSalario(f)) add(a(f, 9), 'Hoy es día de pago', 'Cuando te llegue el salario, anótalo en Finno con “Me pagaron”.'); });
     } else for (let i = 0; i < 7; i++){ const d = new Date(hoy().getTime() + i*864e5);
       if (S.config.diasTrabajo.includes(d.getDay())) add(a(d, 21), '¿Cómo te fue hoy?', 'Anota lo que ganaste y haz el cierre del día en Finno.'); }
     if (avisos.length) await LN.schedule({notifications: avisos.slice(0, 60)});
@@ -2431,14 +2624,18 @@ const bloqueBienvenida = () => (S.config.configurado || S.ingresos.length || DEM
   `<div class="alert good"><b>👋 Configura Finno en 2 minutos</b>Te pregunto qué días trabajas, cuánto gastas y tus deudas. <a href="#" class="link" data-a="guia">Empezar</a></div>`;
 
 /** Lee un .xlsx (es un .zip con XML) y devuelve {nombreHoja: [[celdas]]}. */
+const errorAmigable = m => Object.assign(new Error(m), {amigable:true});
 async function leerXlsx(file){
+  let lim = FinnoSeg.revisarXlsx({bytes:file.size, entradas:0}); if (lim) throw errorAmigable(lim);
   const buf = new Uint8Array(await file.arrayBuffer()), dv = new DataView(buf.buffer);
   let e = buf.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
   if (e < 0) throw new Error('No es un .xlsx');
   const total = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true);
+  lim = FinnoSeg.revisarXlsx({bytes:buf.length, entradas:total}); if (lim) throw errorAmigable(lim);
   const arch = {}, td = new TextDecoder();
   for (let i = 0; i < total; i++){
-    const metodo = dv.getUint16(p + 10, true), tam = dv.getUint32(p + 20, true);
+    const metodo = dv.getUint16(p + 10, true), tam = dv.getUint32(p + 20, true), real = dv.getUint32(p + 24, true);
+    if (real > FinnoSeg.LIMITES.entrada || (metodo === 0 && tam > FinnoSeg.LIMITES.entrada)) throw errorAmigable('Una parte de ese Excel es muy grande para Finno.');
     const lN = dv.getUint16(p + 28, true), lX = dv.getUint16(p + 30, true), lC = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
     arch[td.decode(buf.subarray(p + 46, p + 46 + lN))] = {metodo, tam, off};
     p += 46 + lN + lX + lC;
@@ -2446,7 +2643,7 @@ async function leerXlsx(file){
   const leer = async n => { const a = arch[n]; if (!a) return null;
     const ini = a.off + 30 + dv.getUint16(a.off + 26, true) + dv.getUint16(a.off + 28, true), datos = buf.subarray(ini, ini + a.tam);
     if (a.metodo === 0) return td.decode(datos);
-    return new Response(new Blob([datos]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text(); };
+    return td.decode(await FinnoSeg.descomprimirConLimite(datos)); };   // se corta si se infla de más (archivos trampa)
   const xml = t => new DOMParser().parseFromString(t, 'application/xml');
   const tags = (el, n) => [...el.getElementsByTagNameNS('*', n)];
   const ss = await leer('xl/sharedStrings.xml');
@@ -2473,7 +2670,7 @@ async function leerXlsx(file){
 }
 const normal = x => String(x ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 const vacio = v => v === '' || v === null || v === undefined;
-const numX = v => typeof v === 'number' ? Math.round(v) : num(v);
+const numX = v => typeof v === 'number' ? Math.round(v) : Math.round(Math.abs(FinnoSeg.numeroCO(v)));   // "150.000", "150000,50", "150.000,50", "150000.5"
 function fechaX(v){
   if (vacio(v)) return '';
   if (typeof v === 'number'){ const d = new Date(Math.round((v - 25569) * 864e5)); return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`; }
@@ -2493,7 +2690,7 @@ function frecX(x, r){
 }
 async function importarExcel(file){
   if (!file) return;
-  let H; try { H = await leerXlsx(file); } catch (e) { console.warn(e); return toast('No pude leer ese Excel'); }
+  let H; try { H = await leerXlsx(file); } catch (e) { console.warn(e?.message); return toast(e?.amigable ? e.message : 'No pude leer ese Excel'); }
   const tabla = n => { const f = (H[n] || []).filter(r => r && r.some(v => !vacio(v))); if (f.length < 2) return [];
     const enc = Array.from(f[0], normal); return f.slice(1).map(r => Object.fromEntries(enc.map((k, i) => [k, r[i] ?? '']))); };
   const pares = n => Object.fromEntries((H[n] || []).filter(r => r && !vacio(r[0])).map(r => [normal(r[0]), r[1] ?? '']));
@@ -2593,7 +2790,7 @@ function pasoSobre(id, titulo, texto, sugeridos, porDefecto, extra = {}){
 }
 
 function listaItems(items, quitar){
-  return items.length ? `<div class="group" style="margin-bottom:12px">${items.map(x => `<div class="cell">${x.ic}<span class="tx"><b>${esc(x.nombre)}</b><small>${x.sub}</small></span><span class="val"><b>${x.val}</b></span><button type="button" class="danger" data-g="${quitar}" data-id="${x.id}" aria-label="Quitar ${esc(x.nombre)}" style="font-size:22px;padding-left:8px">×</button></div>`).join('')}</div>` : '';
+  return items.length ? `<div class="group" style="margin-bottom:12px">${items.map(x => `<div class="cell">${x.ic}<span class="tx"><b>${esc(x.nombre)}</b><small>${x.sub}</small></span><span class="val"><b>${x.val}</b></span><button type="button" class="danger" data-g="${quitar}" data-id="${attr(x.id)}" aria-label="Quitar ${esc(x.nombre)}" style="font-size:22px;padding-left:8px">×</button></div>`).join('')}</div>` : '';
 }
 
 const PASOS = [
@@ -2781,8 +2978,8 @@ plugin('App')?.addListener('resume', () => buscarActualizacion('auto'));
 /* ---------- Editar montos: sobres automáticos y presupuesto del mes ---------- */
 function listaEditableAuto(id){
   const filas = id === 'fijos'
-    ? S.fijos.map(f => `<div class="field"><label for="fv-${f.id}">${esc(f.nombre)}</label><input id="fv-${f.id}" data-fv="${f.id}" inputmode="numeric" value="${f.monto ? $(f.monto) : ''}" placeholder="$ 0"></div>`)
-    : S.deudas.filter(d => !terminada(d) && !conCompras(d)).map(d => `<div class="field"><label for="cu-${d.id}">${esc(d.nombre)}</label><input id="cu-${d.id}" data-cuota="${d.id}" inputmode="numeric" value="${d.cuota ? $(d.cuota) : ''}" placeholder="$ 0"></div>`);
+    ? S.fijos.map(f => `<div class="field"><label for="fv-${attr(f.id)}">${esc(f.nombre)}</label><input id="fv-${attr(f.id)}" data-fv="${attr(f.id)}" inputmode="numeric" value="${f.monto ? $(f.monto) : ''}" placeholder="$ 0"></div>`)
+    : S.deudas.filter(d => !terminada(d) && !conCompras(d)).map(d => `<div class="field"><label for="cu-${attr(d.id)}">${esc(d.nombre)}</label><input id="cu-${attr(d.id)}" data-cuota="${attr(d.id)}" inputmode="numeric" value="${d.cuota ? $(d.cuota) : ''}" placeholder="$ 0"></div>`);
   return `<p class="foot">Es la suma de ${id === 'fijos' ? 'tus gastos fijos' : 'las cuotas de tus deudas'} (los pagos de cada varios meses se reparten por mes). Cambia cualquier valor aquí${id === 'fijos' || !S.deudas.some(conCompras) ? '' : '; las deudas con compras, como Addi, se suman solas'}:</p>
     <h2>${id === 'fijos' ? 'Valor de cada gasto fijo' : 'Cuota de cada deuda'}</h2>
     ${filas.length ? `<div class="group">${filas.join('')}</div>` : `<div class="empty" style="padding:14px">Todavía no tienes ${id === 'fijos' ? 'gastos fijos' : 'deudas'}.</div>`}
@@ -2801,19 +2998,19 @@ function hojaPresupuestoMes(){
     <div class="kv"><div><small>Necesitas al mes</small><b id="pTot"></b></div><div><small>${ES_SALARIO() ? 'Días del mes' : 'Días de trabajo'}</small><b>${diasLaborables(iniMes(), finMes())}</b></div></div>
     <h2>Lo que tú decides</h2>
     <div class="group">${editables.map(x => `<div class="pres">
-      <div class="pres-top">${icoSobre(x)}<span class="tx"><b>${esc(x.nombre)}</b><small data-eq="${x.id}"></small></span></div>
-      <div class="pres-in"><input data-m="${x.id}" inputmode="numeric" value="${x.monto ? $(x.monto) : ''}" placeholder="$ 0" aria-label="Valor de ${esc(x.nombre)}">
-        <select data-per="${x.id}" aria-label="Cada cuánto">${PERIODOS.map(([k]) => `<option value="${k}" ${x.modo===k?'selected':''}>${nombrePer(k)}</option>`).join('')}</select></div>
+      <div class="pres-top">${icoSobre(x)}<span class="tx"><b>${esc(x.nombre)}</b><small data-eq="${attr(x.id)}"></small></span></div>
+      <div class="pres-in"><input data-m="${attr(x.id)}" inputmode="numeric" value="${x.monto ? $(x.monto) : ''}" placeholder="$ 0" aria-label="Valor de ${esc(x.nombre)}">
+        <select data-per="${attr(x.id)}" aria-label="Cada cuánto">${PERIODOS.map(([k]) => `<option value="${k}" ${x.modo===k?'selected':''}>${nombrePer(k)}</option>`).join('')}</select></div>
     </div>`).join('')}</div>
     <h2>Se suman solos</h2>
-    <div class="group">${autos.map(x => `<button type="button" class="cell" data-sobre="${x.id}">${icoSobre(x)}<span class="tx"><b>${esc(x.nombre)}</b><small>${x.id === 'fijos' ? 'Toca para editar cada gasto fijo' : 'Toca para editar cada cuota'}</small></span><span class="val"><b>${$(metaSobre(x))}</b></span><span class="chev"></span></button>`).join('')}</div>
+    <div class="group">${autos.map(x => `<button type="button" class="cell" data-sobre="${attr(x.id)}">${icoSobre(x)}<span class="tx"><b>${esc(x.nombre)}</b><small>${x.id === 'fijos' ? 'Toca para editar cada gasto fijo' : 'Toca para editar cada cuota'}</small></span><span class="val"><b>${$(metaSobre(x))}</b></span><span class="chev"></span></button>`).join('')}</div>
     <button type="button" class="btn ghost" data-act="nuevosobre">Agregar otro sobre</button>
   </div></form>`);
   const calc = () => {
     let tot = autos.reduce((a, x) => a + metaSobre(x), 0);
     editables.forEach(x => {
-      const v = num(sheet.querySelector(`[data-m="${x.id}"]`).value), per = sheet.querySelector(`[data-per="${x.id}"]`).value, mesV = Math.round(v * factorPeriodo(per));
-      tot += mesV; sheet.querySelector(`[data-eq="${x.id}"]`).textContent = v ? (per === 'mes' ? 'Al mes' : `≈ ${$(mesV)} al mes`) : 'Sin valor';
+      const v = num(sheet.querySelector(`[data-m="${CSS.escape(x.id)}"]`).value), per = sheet.querySelector(`[data-per="${CSS.escape(x.id)}"]`).value, mesV = Math.round(v * factorPeriodo(per));
+      tot += mesV; sheet.querySelector(`[data-eq="${CSS.escape(x.id)}"]`).textContent = v ? (per === 'mes' ? 'Al mes' : `≈ ${$(mesV)} al mes`) : 'Sin valor';
     });
     sheet.querySelector('#pTot').textContent = $(tot);
   };
@@ -2822,7 +3019,7 @@ function hojaPresupuestoMes(){
   calc();
   document.getElementById('fPres').onsubmit = e => {
     e.preventDefault();
-    editables.forEach(x => { x.monto = num(sheet.querySelector(`[data-m="${x.id}"]`).value); x.modo = sheet.querySelector(`[data-per="${x.id}"]`).value; x.elegido = true; });
+    editables.forEach(x => { x.monto = num(sheet.querySelector(`[data-m="${CSS.escape(x.id)}"]`).value); x.modo = sheet.querySelector(`[data-per="${CSS.escape(x.id)}"]`).value; x.elegido = true; });
     S.config.sobresRevisados = true; guardar(); sheet.close(); toast('Presupuesto guardado');
   };
 }
@@ -2832,8 +3029,8 @@ let esperandoPermiso = false, instalando = false;
 async function instalarActualizacion(){
   if (!ACT || instalando) return;
   const AP = plugin('Actualizador');
-  // Versiones viejas sin huella, o fuera de la app de Android: se descarga con el navegador.
-  if (!AP || !ACT.sha) { toast('Descargando…'); location.href = ACT.url; return; }
+  // Sin el instalador propio o sin huella SHA-256 no se puede comprobar el archivo: nunca se abre un APK sin verificar.
+  if (!AP || !ACT.sha) { toast('Esta versión no se puede verificar. Inténtalo más tarde.'); return; }
   if (!document.getElementById('actProg')) hojaActualizacion();
   const caja = document.getElementById('actProg'), barra = caja.querySelector('i'), txt = document.getElementById('actTxt'), btn = sheet.querySelector('[data-a="actualizar"]');
   const mb = n => (n / 1048576).toFixed(1).replace('.', ',');
@@ -2918,11 +3115,15 @@ document.addEventListener('click', async e => {
   }
   else if (a === 'pin-set'){
     sheet.close();
+    if (S.config.pin && !await pinActual('Escribe tu PIN actual')) return hojaAjustes();
     await crearPin(); hojaAjustes();
   }
   else if (a === 'pin-quitar'){
     if (!await preguntar('¿Quitar el PIN?', 'Cualquiera que tenga tu celular podrá abrir Finno.', 'Quitar')) return;
-    S.config.pin = null; guardar(); hojaAjustes();
+    sheet.close();
+    if (!await pinActual('Escribe tu PIN para quitarlo')) return hojaAjustes();
+    await cerrarLock();
+    S.config.pin = null; S.config.pinIntentos = {fallos:0, bloqueadoHasta:0}; guardar(); hojaAjustes(); toast('PIN quitado');
   }
 });
 
@@ -2993,7 +3194,7 @@ document.addEventListener('click', async e => {
   else if (ds.act === 'exportar'){
     if (await exportarNativo()) return;
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(S,null,2)],{type:'application/json'}));
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(FinnoSeg.quitarSecretos(S),null,2)],{type:'application/json'}));
     a.download = `finn-${HOY()}.json`; a.click();
   }
   else if (ds.act === 'reiniciar'){
@@ -3004,23 +3205,33 @@ document.addEventListener('click', async e => {
 
 let tt; function toast(m){ vibrar(); const el=document.getElementById('toast'); el.textContent=m; el.classList.add('show'); clearTimeout(tt); tt=setTimeout(()=>el.classList.remove('show'),1800) }
 
-render();
-cargarArchivo().then(cambio => { if (cambio) { aplicarTema(); render(); programarAvisos(); } });
-if (Q.get('abrir') === 'ganancia') hojaGanancia();
-if (Q.get('abrir') === 'gasto') hojaGasto();
-if (Q.get('abrir') === 'sobre') hojaSobre('moto');
-if (Q.get('abrir') === 'cierre') hojaCierre();
-if (Q.get('abrir') === 'deuda') hojaDeuda(S.deudas[Number(Q.get('n')||0)]);
-if (Q.get('abrir') === 'pin') pedirPin('Escribe tu PIN');
-if (Q.get('abrir') === 'alerta') preguntar('¿Borrar este gasto?', 'Se quitará de su sobre.', 'Borrar');
+// Con datos cifrados no se pinta nada hasta abrirlos (debajo está la animación de entrada).
+if (datosListos) render();
+const datosAbiertos = prepararDatos().then(cambio => { if (cambio && !datosBloqueados) { aplicarTema(); render(); programarAvisos(); } })
+  .catch(e => console.warn('Datos:', e?.message));
+/** Atajos ?abrir=… (para capturas): solo con los datos abiertos y Finno desbloqueado. */
+function atajos(){
+  const ab = Q.get('abrir');
+  if (ab === 'ganancia') hojaGanancia();
+  if (ab === 'gasto') hojaGasto();
+  if (ab === 'sobre') hojaSobre('moto');
+  if (ab === 'cierre') hojaCierre();
+  if (ab === 'deuda') hojaDeuda(S.deudas[Number(Q.get('n')||0)]);
+  if (ab === 'pin') pedirPin('Escribe tu PIN');
+  if (ab === 'alerta') preguntar('¿Borrar este gasto?', 'Se quitará de su sobre.', 'Borrar');
+}
 if (Q.get('y')) scrollTo(0, +Q.get('y'));
 (async () => {
   const conIntro = !!document.getElementById('intro') && !(DEMO && !Q.has('intro'));
   await introFinn();
+  // Barras de Android del color del tema apenas se quita la pantalla de inicio (sin esperar a abrir los datos ni el PIN).
+  barrasTema(); setTimeout(barrasTema, 400);
+  await datosAbiertos; if (datosBloqueados) return;
   if (Q.get('abrir') === 'guia') abrirGuia(+Q.get('paso') || 0);
   else if (!DEMO && !S.config.configurado && !S.ingresos.length) abrirGuia();
   if (S.config.pin && !DEMO) await desbloquear();
   else if (conIntro) entradaApp();
+  atajos();
   setTimeout(programarAvisos, 800);
 })();
 if (NATIVO && !DEMO) setTimeout(() => buscarActualizacion('auto'), 2500);

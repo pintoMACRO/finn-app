@@ -84,7 +84,7 @@ jobs:
           FINN_KEYSTORE: ${{ runner.temp }}/finn.keystore
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon -PfinnVersionName=${{ steps.v.outputs.version }} -PfinnVersionCode=${{ steps.v.outputs.code }}
+          ./gradlew assembleRelease --no-daemon -PfinnVersionName=${{ steps.v.outputs.version }} -PfinnVersionCode=${{ steps.v.outputs.code }}
 
       - name: Publicar versión
         if: steps.llave.outputs.ok == 'true'
@@ -92,7 +92,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           V: ${{ steps.v.outputs.version }}
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk "Finno-$V.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "Finno-$V.apk"
           # Huella para que Finno verifique la descarga antes de instalar (igual que Ada)
           { echo; echo "sha256-apk: $(sha256sum "Finno-$V.apk" | cut -d' ' -f1)"; } >> "$RUNNER_TEMP/notas.md"
           gh release create "v$V" "Finno-$V.apk" plantilla/Finno-plantilla.xlsx \
