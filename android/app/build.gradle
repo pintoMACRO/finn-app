@@ -8,7 +8,7 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // GitHub Actions pasa la versión con -PfinnVersionCode y -PfinnVersionName; en local se usa package.json.
-        versionCode((project.findProperty("finnVersionCode") ?: "3") as Integer)
+        versionCode((project.findProperty("finnVersionCode") ?: "15") as Integer)
         versionName(project.findProperty("finnVersionName") ?: new groovy.json.JsonSlurper().parse(file("../../package.json")).version)
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
